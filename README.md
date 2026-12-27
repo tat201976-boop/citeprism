@@ -1,9 +1,9 @@
-# 知识棱镜 CitePrism
+# 知识棱镜 CiteFacet
 
 > **论文太多看不完，注意力却很有限。**  
-> CitePrism 是一个免费、本地优先、开箱即用的**通用文献知识网络内核**——帮你把几百篇杂乱文献升维成一张清晰的地图，3 秒看清“先读哪几篇、谁更值得信、新论文 B 相比 A 到底改了什么”。
+> CiteFacet 是一个免费、本地优先、开箱即用的**通用文献知识网络内核**——帮你把几百篇杂乱文献升维成一张清晰的地图，3 秒看清“先读哪几篇、谁更值得信、新论文 B 相比 A 到底改了什么”。
 
-🌐 **在线直接体验**：https://tat201976-boop.github.io/citeprism/  
+🌐 **在线直接体验**：https://tat201976-boop.github.io/citefacet/  
 （无需登录、无需安装、无需服务器、不填 API Key 即可使用全部核心功能）
 
 ## 核心特性
@@ -31,7 +31,7 @@
 ## 目录结构
 
 ```text
-citeprism-kernel/
+citefacet-kernel/
 ├── index.html              # 零构建独立单文件版（可直接部署到 GitHub Pages / Cloudflare Pages）
 ├── src/
 │   ├── kernel.js           # 纯领域无关核心引擎（解析器 / OpenAlex 补全 / 自动聚类 / 传播 / IndexedDB）

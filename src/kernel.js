@@ -1,5 +1,5 @@
 /* ============================================================================
- * CitePrism Kernel v2 — Domain-Agnostic Research Knowledge Network Engine
+ * CiteFacet Kernel v2 — Domain-Agnostic Research Knowledge Network Engine
  * Pure browser JS, zero dependencies, Open-Core & Local-First.
  * ============================================================================ */
 
@@ -371,7 +371,7 @@ function detectAndParse(text, filename = '') {
   const ext = (filename || '').toLowerCase().split('.').pop();
   if (!raw) return { format: 'empty', entries: [] };
 
-  // JSON CitePrism Library Pack
+  // JSON CiteFacet Library Pack
   if (ext === 'json' || (raw.startsWith('{') && raw.includes('"papers"'))) {
     try {
       const obj = JSON.parse(raw);
@@ -1094,8 +1094,8 @@ async function callBYOKLLM(messages, cfg) {
 // 5. IndexedDB Local-First Persistence (with graceful in-memory fallback)
 // ============================================================================
 
-const CitePrismStore = (() => {
-  const DB_NAME = 'citeprism_universal_kb_v2';
+const CiteFacetStore = (() => {
+  const DB_NAME = 'citefacet_universal_kb_v2';
   const STORE = 'libraries';
   let dbPromise = null;
   let memFallback = new Map();

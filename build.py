@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle CitePrism Kernel v2 into both standalone index.html and artifact."""
+"""Bundle CiteFacet Kernel v2 into both standalone index.html and artifact."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ KERNEL_JS = ROOT / "src" / "kernel.js"
 TEMPLATE = ROOT / "src" / "template.html"
 DEMO_JSON = ROOT / "data" / "demo_compchem.json"
 LOCAL_OUT = ROOT / "index.html"
-ARTIFACT_ENV = __import__("os").environ.get("CITEPRISM_ARTIFACT_OUT", "")
+ARTIFACT_ENV = __import__("os").environ.get("CITEFACET_ARTIFACT_OUT", "")
 ARTIFACT_OUT = Path(ARTIFACT_ENV) if ARTIFACT_ENV else None
 
 STANDALONE_THEME = """  <style id="standalone-theme">

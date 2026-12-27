@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>知识棱镜 CitePrism · 帮你在信息过载时代筛出真正值得读的论文</title>
-  <meta name="description" content="CitePrism（知识棱镜）是一个零服务器、本地优先、零强制 API Key 的通用学术文献知识网络内核。支持导入 BibTeX/RIS/CSV/DOI 并直连 OpenAlex，通过关键词/作者/论文三维影响力与 A→B 双视角关注度气泡，帮你过滤论文噪音、看清研究脉络。" />
+  <title>知识棱镜 CiteFacet · 帮你在信息过载时代筛出真正值得读的论文</title>
+  <meta name="description" content="CiteFacet（知识棱镜）是一个零服务器、本地优先、零强制 API Key 的通用学术文献知识网络内核。支持导入 BibTeX/RIS/CSV/DOI 并直连 OpenAlex，通过关键词/作者/论文三维影响力与 A→B 双视角关注度气泡，帮你过滤论文噪音、看清研究脉络。" />
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -614,10 +614,10 @@
   }
 
   function loadSettings() {
-    try { return JSON.parse(localStorage.getItem('citeprism_settings_v2') || '{}'); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem('citefacet_settings_v2') || '{}'); } catch { return {}; }
   }
   function saveSettings(obj) {
-    try { localStorage.setItem('citeprism_settings_v2', JSON.stringify(obj)); } catch {}
+    try { localStorage.setItem('citefacet_settings_v2', JSON.stringify(obj)); } catch {}
   }
 
   let libraries = [];
@@ -707,11 +707,11 @@
     syncAdvInputs();
     renderAll();
     rebuildNetworkGraph(true);
-    try { localStorage.setItem('citeprism_last_lib', lib.id); } catch {}
+    try { localStorage.setItem('citefacet_last_lib', lib.id); } catch {}
   }
 
   async function persistActiveLib() {
-    await CitePrismStore.save(activeLib);
+    await CiteFacetStore.save(activeLib);
     if (!libraries.some(l => l.id === activeLib.id)) libraries.push(activeLib);
     renderLibSelect();
   }
@@ -1705,7 +1705,7 @@
       };
       recomputeLibraryGraph(lib, { recluster: true, maxTopics: Math.min(10, Math.max(4, Math.ceil(papers.length / 8))) });
       libraries.push(lib);
-      await CitePrismStore.save(lib);
+      await CiteFacetStore.save(lib);
       activateLibrary(lib, false);
       toast(`已创建新库「${lib.name}」，共 ${lib.papers.length} 篇`, 'success');
     } else {
@@ -1766,12 +1766,12 @@
     document.querySelectorAll('[data-lren]').forEach(b => b.addEventListener('click', async () => {
       const lib = libraries.find(x => x.id === b.dataset.lren);
       const nm = lib && prompt('输入新的知识库名称：', lib.name);
-      if (nm && nm.trim()) { lib.name = nm.trim(); await CitePrismStore.save(lib); renderLibSelect(); openLibModal(); if (lib.id === activeLib.id) renderLeftPanel(); }
+      if (nm && nm.trim()) { lib.name = nm.trim(); await CiteFacetStore.save(lib); renderLibSelect(); openLibModal(); if (lib.id === activeLib.id) renderLeftPanel(); }
     }));
     document.querySelectorAll('[data-ldel]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('确认从本地浏览器删除此知识库？（建议先导出 .json 备份）')) return;
       const id = b.dataset.ldel;
-      await CitePrismStore.remove(id);
+      await CiteFacetStore.remove(id);
       libraries = libraries.filter(x => x.id !== id);
       if (activeLib.id === id) activateLibrary(libraries[0]);
       openLibModal();
@@ -1833,11 +1833,11 @@
   // Initialization & Event Wiring
   // =========================================================================
   async function init() {
-    const stored = await CitePrismStore.listAll();
+    const stored = await CiteFacetStore.listAll();
     const hasDemo = stored.some(l => l.id === DEMO_LIB_DATA.id);
     libraries = hasDemo ? stored : [DEMO_LIB_DATA, ...stored];
-    if (!hasDemo) await CitePrismStore.save(DEMO_LIB_DATA);
-    let lastId = null; try { lastId = localStorage.getItem('citeprism_last_lib'); } catch {}
+    if (!hasDemo) await CiteFacetStore.save(DEMO_LIB_DATA);
+    let lastId = null; try { lastId = localStorage.getItem('citefacet_last_lib'); } catch {}
     const initial = libraries.find(l => l.id === lastId) || libraries[0];
 
     // Modal close buttons
@@ -1858,7 +1858,7 @@
       const blob = new Blob([JSON.stringify(activeLib, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `${(activeLib.name || 'citeprism_lib').replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '_')}.json`;
+      a.download = `${(activeLib.name || 'citefacet_lib').replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '_')}.json`;
       a.click(); URL.revokeObjectURL(a.href);
       toast('已导出 .json 知识库包，发送给他人即可导入共享', 'success');
     });
@@ -1925,7 +1925,7 @@
         lib.name = document.getElementById('impNewLibName').value.trim() || lib.name || '导入的共享库';
         lib.isDemo = false;
         recomputeLibraryGraph(lib, { preserveScores: true });
-        libraries.push(lib); await CitePrismStore.save(lib); activateLibrary(lib);
+        libraries.push(lib); await CiteFacetStore.save(lib); activateLibrary(lib);
         document.getElementById('importModal').classList.add('hidden');
         toast(`已导入共享库「${lib.name}」(${lib.papers.length} 篇)`, 'success');
         return;
@@ -2033,7 +2033,7 @@
     document.getElementById('createBlankLibBtn').addEventListener('click', async () => {
       const nm = document.getElementById('newBlankLibInput').value.trim() || `新知识库 ${libraries.length}`;
       const lib = { id: 'lib_' + Date.now().toString(36), name: nm, topics: [], papers: [], topic_edges: [], paper_edges: [], meta: {} };
-      libraries.push(lib); await CitePrismStore.save(lib);
+      libraries.push(lib); await CiteFacetStore.save(lib);
       document.getElementById('newBlankLibInput').value = '';
       document.getElementById('libModal').classList.add('hidden');
       activateLibrary(lib);
