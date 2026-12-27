@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>知识棱镜 CitePrism · 帮你在信息过载时代筛出真正值得读的论文</title>
+  <meta name="description" content="CitePrism（知识棱镜）是一个零服务器、本地优先、零强制 API Key 的通用学术文献知识网络内核。支持导入 BibTeX/RIS/CSV/DOI 并直连 OpenAlex，通过关键词/作者/论文三维影响力与 A→B 双视角关注度气泡，帮你过滤论文噪音、看清研究脉络。" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+      border-radius: 9999px;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    .topic-chip-active { box-shadow: 0 0 0 1.5px var(--primary); }
+
+    .surface-solid { background: var(--card); color: var(--foreground); }
+    .surface-sub { background: var(--background); color: var(--foreground); }
+    .surface-header { background: var(--card); border-color: var(--border); }
+    .modal-backdrop {
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+    .modal-panel {
+      background: var(--card);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.36);
+    }
+    .modal-panel input, .modal-panel select, .modal-panel textarea {
+      background: var(--background);
+      color: var(--foreground);
+      border-color: var(--border);
+    }
+    .modal-panel input::placeholder, .modal-panel textarea::placeholder {
+      color: var(--placeholder, var(--muted-foreground));
+      opacity: 0.9;
+    }
+    .soft-primary { background: color-mix(in srgb, var(--primary) 14%, var(--card)); border-color: color-mix(in srgb, var(--primary) 42%, var(--border)); }
+    .soft-warning { background: color-mix(in srgb, var(--warning) 15%, var(--card)); border-color: color-mix(in srgb, var(--warning) 48%, var(--border)); }
+    .soft-success { background: color-mix(in srgb, var(--success) 14%, var(--card)); border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
+    .soft-error { background: color-mix(in srgb, var(--error) 14%, var(--card)); border-color: color-mix(in srgb, var(--error) 45%, var(--border)); }
+    .hover-soft-primary:hover { background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+    .hover-soft-warning:hover { background: color-mix(in srgb, var(--warning) 15%, var(--card)); }
+    .hover-soft-error:hover { background: color-mix(in srgb, var(--error) 15%, var(--card)); }
+    .hover-border-primary:hover { border-color: var(--primary); }
+    .glass-bar {
+      background: var(--card);
+      color: var(--foreground);
+      border-color: var(--border);
+    }
+    .drop-active {
+      border-color: var(--primary) !important;
+      background: color-mix(in srgb, var(--primary) 14%, var(--card)) !important;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div id="app" class="flex flex-col min-h-screen w-full max-w-[1920px] mx-auto">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 border-b border-[var(--border)] surface-solid px-3 sm:px-4 py-2 flex flex-col gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Brand & Library Switcher -->
+        <div class="flex items-center gap-2 min-w-0 flex-wrap">
+          <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 22 20 2 20 12 2"></polygon>
+              <line x1="12" y1="2" x2="12" y2="20"></line>
+              <circle cx="12" cy="13" r="2.2" fill="currentColor"></circle>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm font-bold tracking-tight whitespace-nowrap">知识棱镜</span>
+              <span class="text-xs px-1.5 py-0 rounded soft-primary text-[var(--primary)] font-medium whitespace-nowrap">通用内核 v2</span>
+            </div>
+            <div id="metaBadge" class="text-xs text-[var(--muted-foreground)] tabular-nums truncate">加载中...</div>
+          </div>
+
+          <!-- Active Library Dropdown -->
+          <div class="flex items-center gap-1 ml-1">
+            <select id="libSelect" title="切换当前知识库" class="max-w-[180px] sm:max-w-[220px] px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"></select>
+            <button id="openLibMgrBtn" title="管理 / 新建 / 删除 / 分享知识库" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs hover:border-[var(--primary)] transition whitespace-nowrap">📚 库管理</button>
+          </div>
+        </div>
+
+        <!-- View Mode Tabs -->
+        <nav class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] p-0.5 rounded-lg overflow-x-auto whitespace-nowrap">
+          <button data-view="network" class="view-tab px-2.5 py-1 rounded-md text-xs font-medium transition">🕸️ 论文网络</button>
+          <button data-view="topics" class="view-tab px-2.5 py-1 rounded-md text-xs font-medium transition">🌐 话题全景</button>
+          <button data-view="timeline" class="view-tab px-2.5 py-1 rounded-md text-xs font-medium transition">⏳ 时间轴</button>
+        </nav>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="openImportBtn" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition whitespace-nowrap">📥 导入文献/建库</button>
+          <button id="openTopicMgrBtn" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs hover:border-[var(--primary)] transition whitespace-nowrap">🏷️ 话题</button>
+          <button id="exportLibBtn" title="导出为 .json 库包，发给他人导入即可共享" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs hover:border-[var(--primary)] transition whitespace-nowrap">📤 导出</button>
+          <button id="openSettingsBtn" title="可选配置 OpenAlex Key 与 BYOK 大模型 API" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs hover:border-[var(--primary)] transition whitespace-nowrap">⚙️ 设置</button>
+        </div>
+      </div>
+
+      <!-- Search Row -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="relative flex-1 min-w-[200px]">
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="searchInput" type="text" placeholder="正常检索：标题、作者、关键词、期刊、DOI、个人批注..."
+            class="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+          <button id="clearSearchBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-xs px-1">✕</button>
+        </div>
+        <button id="mustReadBtn" title="只看奠基经典 / 必读综述 / 高影响力 / 前沿爆款 / 个人标必读"
+          class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium whitespace-nowrap transition bg-[var(--background)] hover:border-[var(--primary)]">
+          ★ 只看必读
+        </button>
+        <button id="advToggleBtn"
+          class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium whitespace-nowrap transition bg-[var(--background)] hover:border-[var(--primary)] flex items-center gap-1">
+          筛选/布尔
+          <span id="advCountBadge" class="hidden px-1.5 py-0 rounded-full text-xs bg-[var(--primary)] text-[var(--primary-foreground)] tabular-nums">0</span>
+        </button>
+      </div>
+
+      <!-- Expandable Advanced Search Drawer -->
+      <div id="advDrawer" class="hidden border-t border-[var(--border)] pt-2.5 pb-1 grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
+        <div class="md:col-span-4 space-y-1">
+          <label class="text-[var(--muted-foreground)] block">布尔高级查询（支持 <code>AND / OR / NOT</code> 与括号）</label>
+          <input id="boolQuery" type="text" placeholder="例：(transformer OR GNN) AND benchmark NOT survey"
+            class="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+        </div>
+        <div class="md:col-span-4 space-y-1">
+          <label class="text-[var(--muted-foreground)] block">年代跨度（从古至今）</label>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <input id="yearMin" type="number" min="1900" max="2030" class="w-16 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] tabular-nums" />
+            <span class="text-[var(--muted-foreground)]">至</span>
+            <input id="yearMax" type="number" min="1900" max="2030" class="w-16 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] tabular-nums" />
+            <button data-era="all" class="era-btn px-1.5 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)]">全部</button>
+            <button data-era="classic" class="era-btn px-1.5 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)]">≤1989</button>
+            <button data-era="golden" class="era-btn px-1.5 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)]">90–09</button>
+            <button data-era="boom" class="era-btn px-1.5 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)]">10–19</button>
+            <button data-era="ai" class="era-btn px-1.5 py-1 rounded border border-[var(--border)] hover:border-[var(--primary)]">20–26</button>
+          </div>
+        </div>
+        <div class="md:col-span-4 grid grid-cols-3 gap-1.5">
+          <div class="space-y-1">
+            <label class="text-[var(--muted-foreground)] block">系统分级</label>
+            <select id="tierFilter" class="w-full px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]">
+              <option value="all">全部分级</option>
+              <option value="seminal">奠基经典</option>
+              <option value="review">必读综述</option>
+              <option value="high_impact">高影响力</option>
+              <option value="rising">前沿爆款</option>
+              <option value="core">领域参考</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[var(--muted-foreground)] block">文献类型</label>
+            <select id="typeFilter" class="w-full px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]">
+              <option value="all">全部类型</option>
+              <option value="article">原始论文</option>
+              <option value="review">综述</option>
+              <option value="preprint">预印本</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[var(--muted-foreground)] block">阅读状态</label>
+            <select id="rsFilter" class="w-full px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]">
+              <option value="all">全部状态</option>
+              <option value="must">★ 必读</option>
+              <option value="reading">精读中</option>
+              <option value="done">已读</option>
+              <option value="pitfall">⚠ 避坑/存疑</option>
+              <option value="unread">未读</option>
+            </select>
+          </div>
+        </div>
+        <div class="md:col-span-12 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--card-border)]">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">最低被引 <input id="minCites" type="number" min="0" class="w-16 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] tabular-nums" /></label>
+            <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">期刊IF≥ <input id="minJIF" type="number" min="0" step="1" class="w-14 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] tabular-nums" /></label>
+            <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">作者h≥ <input id="minH" type="number" min="0" class="w-14 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] tabular-nums" /></label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)]">
+              <input id="oaOnly" type="checkbox" class="accent-[var(--primary)]" /> 仅看 OA 开放获取
+            </label>
+            <span id="activeFilterChips" class="flex flex-wrap items-center gap-1"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="matchSummary" class="text-[var(--muted-foreground)] tabular-nums"></span>
+            <button id="resetFiltersBtn" class="px-2.5 py-1 rounded border border-[var(--border)] hover:border-[var(--error)] hover:text-[var(--error)] transition">重置筛选</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Topic Strip -->
+      <div class="flex items-center gap-1.5 overflow-x-auto thin-scroll pb-0.5" id="topicStrip"></div>
+    </header>
+
+    <!-- Main 3-Column Body -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-[332px_minmax(0,1fr)_356px] min-h-0">
+
+      <!-- Left Panel: 3-Dimension Rankings -->
+      <aside class="border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[var(--card)] flex flex-col lg:h-[calc(100vh-154px)] lg:sticky lg:top-[154px] min-h-0">
+        <div id="topicHero" class="p-3 border-b border-[var(--border)] space-y-2 shrink-0"></div>
+        <div class="grid grid-cols-3 border-b border-[var(--border)] text-xs font-medium shrink-0 surface-sub">
+          <button data-dim="keywords" class="dim-tab py-2 px-1.5 border-b-2 transition text-center">关键词/被引IF</button>
+          <button data-dim="authors" class="dim-tab py-2 px-1.5 border-b-2 transition text-center">作者 IF</button>
+          <button data-dim="papers" class="dim-tab py-2 px-1.5 border-b-2 transition text-center">论文 IF</button>
+        </div>
+        <div id="dimToolbar" class="px-3 py-1.5 border-b border-[var(--card-border)] flex items-center justify-between gap-2 text-xs shrink-0"></div>
+        <div id="dimList" class="flex-1 overflow-y-auto thin-scroll p-2.5 space-y-2 min-h-[240px] max-h-[500px] lg:max-h-none"></div>
+      </aside>
+
+      <!-- Center Panel -->
+      <section class="flex flex-col min-w-0 bg-[var(--background)] lg:h-[calc(100vh-154px)] lg:sticky lg:top-[154px] relative">
+
+        <!-- Network View -->
+        <div id="viewNetwork" class="flex flex-col flex-1 min-h-[500px] lg:min-h-0 relative">
+          <div id="networkBanner" class="px-3 py-2 border-b border-[var(--border)] surface-solid flex flex-col gap-2 shrink-0 z-10">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs min-w-0"></div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="backHistBtn" disabled class="px-2 py-1 rounded border border-[var(--border)] text-xs disabled:opacity-40 hover:border-[var(--primary)] transition">← 返回</button>
+                <label class="text-xs text-[var(--muted-foreground)] flex items-center gap-1">
+                  邻近
+                  <select id="neighborCap" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs tabular-nums">
+                    <option value="8">8</option>
+                    <option value="12" selected>12</option>
+                    <option value="18">18</option>
+                  </select>
+                </label>
+                <button id="relayoutBtn" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:border-[var(--primary)] transition">重排</button>
+              </div>
+            </div>
+            <div id="dualModeBar" class="hidden rounded-lg border border-[var(--primary)] soft-primary px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+          </div>
+
+          <div id="canvasWrap" class="relative flex-1 min-h-[420px] w-full overflow-hidden">
+            <canvas id="netCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+            <div id="emptyNetOverlay" class="hidden absolute inset-0 flex items-center justify-center p-6">
+              <div class="max-w-sm rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 text-center space-y-3 shadow-sm">
+                <div class="text-2xl">📥</div>
+                <div class="text-sm font-semibold">当前知识库还是空的</div>
+                <p class="text-xs text-[var(--muted-foreground)]">支持直接拖入 <code>.bib</code> / <code>.ris</code> / <code>.csv</code> / DOI 列表，或输入任意学科关键词从 OpenAlex 一键建库。</p>
+                <button id="emptyImportBtn" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">立即导入文献 / 建库</button>
+              </div>
+            </div>
+
+            <div class="absolute bottom-2.5 left-2.5 z-10 glass-bar border border-[var(--border)] rounded-lg p-1 flex flex-wrap items-center gap-1 text-xs shadow-sm">
+              <span class="px-1.5 text-[var(--muted-foreground)] font-medium">气泡大小:</span>
+              <button data-metric="attention" class="metric-btn px-2 py-0.5 rounded transition">关注度</button>
+              <button data-metric="cited" class="metric-btn px-2 py-0.5 rounded transition">总被引</button>
+              <button data-metric="cpy" class="metric-btn px-2 py-0.5 rounded transition">年均被引</button>
+              <button data-metric="jif" class="metric-btn px-2 py-0.5 rounded transition">期刊IF</button>
+              <button data-metric="aif" class="metric-btn px-2 py-0.5 rounded transition">作者h</button>
+              <button data-metric="sig" class="metric-btn px-2 py-0.5 rounded transition">意义分</button>
+            </div>
+
+            <div class="absolute bottom-2.5 right-2.5 z-10 flex items-end gap-2">
+              <div class="hidden sm:flex glass-bar border border-[var(--border)] rounded-lg px-2.5 py-1.5 items-center gap-2.5 text-xs shadow-sm">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#3b82f6]"></span>话题</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-[var(--foreground)] inline-block"></span>引用</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-0 border-t-2 border-dashed border-[var(--primary)] inline-block"></span>相关</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-[#f59e0b] inline-block"></span>同作者</span>
+              </div>
+              <div class="glass-bar border border-[var(--border)] rounded-lg p-1 flex items-center gap-0.5 text-xs shadow-sm">
+                <button id="zoomOutBtn" class="w-6 h-6 rounded hover:bg-[var(--secondary)] font-bold">−</button>
+                <button id="zoomFitBtn" class="px-1.5 h-6 rounded hover:bg-[var(--secondary)]">◎</button>
+                <button id="zoomInBtn" class="w-6 h-6 rounded hover:bg-[var(--secondary)] font-bold">+</button>
+              </div>
+            </div>
+            <div id="netTooltip" class="hidden pointer-events-none fixed z-50 max-w-xs rounded-lg border border-[var(--border)] surface-solid shadow-lg p-2.5 text-xs space-y-1"></div>
+          </div>
+        </div>
+
+        <!-- Topic Constellation View -->
+        <div id="viewTopics" class="hidden flex-col flex-1 min-h-[500px] lg:min-h-0 relative">
+          <div class="px-3 py-2 border-b border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span id="topicMapTitle" class="font-semibold">话题交叉全景图</span>
+              <span class="text-[var(--muted-foreground)] ml-2">点击切换原话题，双击进入核心论文网络</span>
+            </div>
+            <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-md p-0.5">
+              <button data-tmetric="cites" class="tmetric-btn px-2 py-0.5 rounded">总被引</button>
+              <button data-tmetric="count" class="tmetric-btn px-2 py-0.5 rounded">论文数</button>
+              <button data-tmetric="if" class="tmetric-btn px-2 py-0.5 rounded">均Cited IF</button>
+            </div>
+          </div>
+          <div class="relative flex-1 min-h-[420px] w-full overflow-hidden">
+            <canvas id="topicCanvas" class="block w-full h-full cursor-pointer"></canvas>
+            <div id="topicTooltip" class="hidden pointer-events-none fixed z-50 max-w-xs rounded-lg border border-[var(--border)] surface-solid shadow-lg p-2.5 text-xs space-y-1"></div>
+          </div>
+        </div>
+
+        <!-- Timeline View -->
+        <div id="viewTimeline" class="hidden flex-col flex-1 overflow-y-auto thin-scroll p-3 sm:p-4 space-y-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold">年代演进分布（点击柱条按年代筛选）</h2>
+                <p id="tlSubtitle" class="text-xs text-[var(--muted-foreground)]"></p>
+              </div>
+              <div class="flex items-center gap-1 text-xs">
+                <button data-tlmode="count" class="tlmode-btn px-2.5 py-1 rounded border border-[var(--border)]">论文数量</button>
+                <button data-tlmode="cites" class="tlmode-btn px-2.5 py-1 rounded border border-[var(--border)]">总被引</button>
+              </div>
+            </div>
+            <div class="h-52 w-full relative">
+              <canvas id="timelineCanvas" class="block w-full h-full cursor-pointer"></canvas>
+            </div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
+            <h3 class="text-sm font-semibold">🏛️ 必读里程碑脉络（经典 → 前沿）</h3>
+            <div id="milestoneList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Smart Inspector + Edit + Delta Card + Notes -->
+      <aside class="border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--card)] flex flex-col lg:h-[calc(100vh-154px)] lg:sticky lg:top-[154px] min-h-0">
+        <div class="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0 surface-sub">
+          <div id="inspectorTitle" class="text-xs font-semibold flex items-center gap-1.5">论文解读与关联</div>
+          <div class="flex items-center gap-1.5">
+            <span id="inspectorRoleBadge" class="text-xs px-2 py-0.5 rounded-full"></span>
+            <button id="editPaperBtn" title="编辑当前论文信息或删除" class="hidden text-xs px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] transition">✏️ 编辑</button>
+          </div>
+        </div>
+        <div id="inspectorBody" class="flex-1 overflow-y-auto thin-scroll p-3 space-y-3 min-h-[260px]"></div>
+      </aside>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-[var(--border)] bg-[var(--card)] px-4 py-1.5 text-xs text-[var(--muted-foreground)] flex flex-wrap items-center justify-between gap-2">
+      <span>Local-First 通用内核 · 数据仅存本地 IndexedDB · 无需强制 API Key · 元数据补全基于 OpenAlex (<code>2yr_mean_citedness</code> 代理 IF)</span>
+      <span>支持导入 .bib / .ris / .csv / DOI / .json 共享库包</span>
+    </footer>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastWrap" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Modal: Import Center -->
+  <div id="importModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-5">
+    <div class="w-full max-w-2xl max-h-[90vh] flex flex-col modal-panel rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] surface-sub flex items-center justify-between">
+        <div class="text-sm font-semibold">📥 导入文献 / 一键新建任意学科知识库</div>
+        <button data-close="importModal" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)]">✕</button>
+      </div>
+      <div class="flex border-b border-[var(--border)] text-xs font-medium surface-sub shrink-0">
+        <button data-imptab="file" class="imp-tab flex-1 py-2 border-b-2 transition">引用文件 / DOI 导入</button>
+        <button data-imptab="search" class="imp-tab flex-1 py-2 border-b-2 transition">按主题词直连 OpenAlex 建库</button>
+        <button data-imptab="manual" class="imp-tab flex-1 py-2 border-b-2 transition">手动添加单篇</button>
+      </div>
+      <div class="flex-1 overflow-y-auto thin-scroll p-4 space-y-3 text-xs">
+        <!-- Tab: File / Paste -->
+        <div id="impTabFile" class="space-y-3">
+          <div id="dropZone" class="rounded-xl border-2 border-dashed border-[var(--border)] bg-[var(--background)] p-4 text-center space-y-1.5 cursor-pointer transition hover:border-[var(--primary)]">
+            <div class="text-sm font-medium">拖入文件到此处，或点击选择文件</div>
+            <div class="text-[var(--muted-foreground)]">支持 <code>.bib</code> (BibTeX) · <code>.ris</code> (Zotero/EndNote) · <code>.csv/.tsv</code> · <code>.json</code> (知识棱镜共享库包) · 纯 DOI 列表</div>
+            <input id="impFileInput" type="file" accept=".bib,.bibtex,.ris,.csv,.tsv,.txt,.json,.enw" class="hidden" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <label class="text-[var(--muted-foreground)]">或直接粘贴 BibTeX / RIS / CSV / DOI 列表：</label>
+              <span id="impDetectBadge" class="text-[var(--primary)] font-medium"></span>
+            </div>
+            <textarea id="impPasteArea" rows="5" placeholder="@article{key, title={...}, author={...}, year={2024}, doi={10.1038/...}}&#10;或者每行一个 DOI：10.1038/s41586-021-03819-2"
+              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2.5">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="impTarget" value="new" checked class="accent-[var(--primary)]" /> 新建独立知识库
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="impTarget" value="merge" class="accent-[var(--primary)]" /> 合并到当前库（自动去重）
+            </label>
+            <input id="impNewLibName" type="text" placeholder="新库名称（如：固态电解质开题库）"
+              class="sm:col-span-2 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)]" />
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="impEnrichChk" type="checkbox" checked class="accent-[var(--primary)]" /> 联网 OpenAlex 补全 IF/h/引文关系
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="impReclusterChk" type="checkbox" checked class="accent-[var(--primary)]" /> 自动聚类生成多话题网络
+            </label>
+          </div>
+          <div id="impProgressWrap" class="hidden space-y-1">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span id="impProgressText">准备中...</span><span id="impProgressPct" class="tabular-nums">0%</span></div>
+            <div class="w-full h-2 rounded-full bg-[var(--secondary)] overflow-hidden"><div id="impProgressBar" class="h-full bg-[var(--primary)] transition-all" style="width:0%"></div></div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button data-close="importModal" class="px-3 py-1.5 rounded-lg border border-[var(--border)]">取消</button>
+            <button id="runFileImportBtn" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">开始解析并构建网络</button>
+          </div>
+        </div>
+
+        <!-- Tab: Live OpenAlex Topic Search -->
+        <div id="impTabSearch" class="hidden space-y-3">
+          <p class="text-[var(--muted-foreground)]">输入任意学科主题词（英文效果最佳），直接从 OpenAlex 拉取「高被引奠基经典 + 2020–2026 前沿突破」，自动聚类成可交互的知识网络。</p>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <input id="oaSearchQuery" type="text" placeholder="例：solid-state battery / CRISPR / LLM agents"
+              class="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            <select id="oaSearchLimit" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <option value="25">25 篇（极速）</option>
+              <option value="40" selected>40 篇（推荐）</option>
+              <option value="65">65 篇（丰富）</option>
+            </select>
+          </div>
+          <input id="oaNewLibName" type="text" placeholder="自定义库名（留空默认用检索词）"
+            class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          <div class="flex flex-wrap gap-1.5">
+            <span class="text-[var(--muted-foreground)]">试试：</span>
+            <button data-quickq="perovskite solar cell" class="quick-q px-2 py-0.5 rounded-full bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">钙钛矿光伏</button>
+            <button data-quickq="CRISPR gene editing" class="quick-q px-2 py-0.5 rounded-full bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">CRISPR 基因编辑</button>
+            <button data-quickq="retrieval augmented generation LLM" class="quick-q px-2 py-0.5 rounded-full bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">LLM RAG</button>
+            <button data-quickq="solid-state electrolyte lithium battery" class="quick-q px-2 py-0.5 rounded-full bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">固态电解质</button>
+          </div>
+          <div id="oaProgressWrap" class="hidden space-y-1">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span id="oaProgressText">检索中...</span><span id="oaProgressPct" class="tabular-nums">0%</span></div>
+            <div class="w-full h-2 rounded-full bg-[var(--secondary)] overflow-hidden"><div id="oaProgressBar" class="h-full bg-[var(--primary)] transition-all" style="width:0%"></div></div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button id="runOASearchBtn" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">🌐 联网检索并创建知识库</button>
+          </div>
+        </div>
+
+        <!-- Tab: Manual Single Paper -->
+        <div id="impTabManual" class="hidden space-y-2.5">
+          <div class="flex gap-2">
+            <input id="manDOI" type="text" placeholder="输入 DOI（可选，点右侧一键自动补全）"
+              class="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            <button id="manFetchDOIBtn" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] transition whitespace-nowrap">自动拉取</button>
+          </div>
+          <input id="manTitle" type="text" placeholder="论文标题 *" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="manAuthors" type="text" placeholder="作者（逗号或 and 分隔）" class="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            <input id="manYear" type="number" placeholder="年份" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="manJournal" type="text" placeholder="期刊 / 会议" class="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            <input id="manCites" type="number" placeholder="被引数（可选）" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" />
+          </div>
+          <input id="manKeywords" type="text" placeholder="关键词（逗号分隔，用于自动匹配话题）" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          <textarea id="manAbstract" rows="3" placeholder="摘要（可选）" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]"></textarea>
+          <div class="flex justify-end">
+            <button id="manAddBtn" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">添加到当前库</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Topic Manager -->
+  <div id="topicModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3">
+    <div class="w-full max-w-2xl max-h-[88vh] flex flex-col modal-panel rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] surface-sub flex items-center justify-between">
+        <div class="text-sm font-semibold">🏷️ 管理当前库话题 & 关键词规则</div>
+        <button data-close="topicModal" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)]">✕</button>
+      </div>
+      <div class="flex-1 overflow-y-auto thin-scroll p-4 space-y-2.5 text-xs" id="topicMgrList"></div>
+      <div class="px-4 py-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs surface-sub">
+        <div class="flex gap-2">
+          <button id="addTopicRowBtn" class="px-3 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--primary)]">+ 新增话题</button>
+          <button id="autoReclusterBtn" class="px-3 py-1.5 rounded-lg border border-[var(--warning)] text-[var(--warning)] hover:soft-warning">✨ 自动聚类话题</button>
+        </div>
+        <button id="saveTopicsBtn" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存并重算全库图谱</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Library Manager -->
+  <div id="libModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3">
+    <div class="w-full max-w-lg max-h-[85vh] flex flex-col modal-panel rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] surface-sub flex items-center justify-between">
+        <div class="text-sm font-semibold">📚 我的知识库（本地 IndexedDB）</div>
+        <button data-close="libModal" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)]">✕</button>
+      </div>
+      <div id="libMgrList" class="flex-1 overflow-y-auto thin-scroll p-4 space-y-2 text-xs"></div>
+      <div class="px-4 py-3 border-t border-[var(--border)] flex items-center gap-2 text-xs surface-sub">
+        <input id="newBlankLibInput" type="text" placeholder="输入新空白库名称..." class="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+        <button id="createBlankLibBtn" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium whitespace-nowrap">+ 新建空白库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Paper Editor -->
+  <div id="editPaperModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3">
+    <div class="w-full max-w-xl max-h-[88vh] flex flex-col modal-panel rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] surface-sub flex items-center justify-between">
+        <div class="text-sm font-semibold">✏️ 编辑论文元数据与话题归属</div>
+        <button data-close="editPaperModal" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)]">✕</button>
+      </div>
+      <div class="flex-1 overflow-y-auto thin-scroll p-4 space-y-2.5 text-xs">
+        <input id="epTitle" type="text" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-medium" placeholder="标题" />
+        <div class="grid grid-cols-3 gap-2">
+          <input id="epYear" type="number" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" placeholder="年份" />
+          <input id="epJournal" type="text" class="col-span-2 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" placeholder="期刊" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="epCites" type="number" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" placeholder="总被引" />
+          <input id="epJIF" type="number" step="0.1" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" placeholder="期刊IF" />
+        </div>
+        <input id="epKeywords" type="text" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" placeholder="关键词（逗号分隔）" />
+        <textarea id="epAbstract" rows="4" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" placeholder="摘要"></textarea>
+        <div class="space-y-1">
+          <label class="text-[var(--muted-foreground)] block">手动钉选所属话题（即使标题不含关键词也会建立强连线）：</label>
+          <div id="epTopicsWrap" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+      <div class="px-4 py-3 border-t border-[var(--border)] flex items-center justify-between text-xs surface-sub">
+        <button id="deletePaperBtn" class="px-3 py-1.5 rounded-lg border border-[var(--error)] text-[var(--error)] hover-soft-error">删除此论文</button>
+        <div class="flex gap-2">
+          <button data-close="editPaperModal" class="px-3 py-1.5 rounded-lg border border-[var(--border)]">取消</button>
+          <button id="savePaperBtn" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存并刷新网络</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Optional BYOK Settings -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3">
+    <div class="w-full max-w-lg modal-panel rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] surface-sub flex items-center justify-between">
+        <div class="text-sm font-semibold">⚙️ 设置（全部可选 · 零 Key 可用核心功能）</div>
+        <button data-close="settingsModal" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)]">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="rounded-lg border border-[var(--success)] soft-success p-2.5 text-[var(--foreground)]">
+          所有 API Key 仅存储在你本机浏览器 <code>localStorage</code>，不会上传至任何第三方服务器。不填任何 Key 依然可以完整使用三维排行榜、引文图谱、导入导出与 A→B 关注度对比。
+        </div>
+        <div class="space-y-1">
+          <label class="font-medium block">OpenAlex API Key（可选，提高联网补全额度至 $1/天）</label>
+          <input id="setOAKey" type="password" placeholder="留空即走免费匿名额度" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+        </div>
+        <div class="pt-2 border-t border-[var(--border)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-medium">BYOK 大模型配置（用于可选 AI 30秒判断 / A→B 深度对比卡）</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button data-preset="deepseek" class="llm-preset px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">DeepSeek</button>
+            <button data-preset="openai" class="llm-preset px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">OpenAI</button>
+            <button data-preset="gemini" class="llm-preset px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">Gemini 兼容</button>
+            <button data-preset="ollama" class="llm-preset px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">Ollama 本地</button>
+          </div>
+          <input id="setLLMBase" type="text" placeholder="Base URL，例：https://api.deepseek.com/v1" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="setLLMModel" type="text" placeholder="模型名，例：deepseek-chat" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            <input id="setLLMKey" type="password" placeholder="API Key（Ollama 可留空）" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          </div>
+        </div>
+      </div>
+      <div class="px-4 py-3 border-t border-[var(--border)] flex justify-end gap-2 text-xs surface-sub">
+        <button id="clearSettingsBtn" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)]">清空 Key</button>
+        <button id="saveSettingsBtn" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  __KERNEL_JS__
+  </script>
+  <script>
+  const DEMO_LIB_DATA = __DEMO_COMPCHEM_JSON__;
+  DEMO_LIB_DATA.id = 'demo_compchem';
+  DEMO_LIB_DATA.name = '计算化学示范库（OpenAlex）';
+  DEMO_LIB_DATA.isDemo = true;
+
+  // =========================================================================
+  // Helpers & Global State
+  // =========================================================================
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtNum = (n) => {
+    n = Number(n || 0);
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+    if (n >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+    if (n >= 1e3) return n.toLocaleString('en-US');
+    return String(Math.round(n * 10) / 10);
+  };
+  const tierColors = {
+    seminal: { bg: 'rgba(245,158,11,0.16)', fg: '#d97706', border: 'rgba(245,158,11,0.4)' },
+    review:  { bg: 'rgba(59,130,246,0.15)', fg: '#2563eb', border: 'rgba(59,130,246,0.4)' },
+    rising:  { bg: 'rgba(139,92,246,0.16)', fg: '#7c3aed', border: 'rgba(139,92,246,0.4)' },
+    high_impact: { bg: 'rgba(16,185,129,0.15)', fg: '#059669', border: 'rgba(16,185,129,0.4)' },
+    core:    { bg: 'rgba(107,114,128,0.12)', fg: 'var(--muted-foreground)', border: 'rgba(107,114,128,0.3)' },
+  };
+  const edgeKindMeta = {
+    cites:     { label: '引用', color: null, dash: [] },
+    cited_by:  { label: '被引', color: '#10b981', dash: [] },
+    related:   { label: '语义相关', color: '#3b82f6', dash: [5, 4] },
+    coauthor:  { label: '同作者', color: '#f59e0b', dash: [] },
+    topic_sim: { label: '同话题', color: null, dash: [2, 3] },
+  };
+
+  function toast(msg, kind = 'info') {
+    const wrap = document.getElementById('toastWrap');
+    const el = document.createElement('div');
+    const col = kind === 'error' ? 'border-[var(--error)] text-[var(--error)]' : kind === 'success' ? 'border-[var(--success)] text-[var(--success)]' : 'border-[var(--primary)] text-[var(--foreground)]';
+    el.className = `pointer-events-auto px-3.5 py-2 rounded-xl border ${col} bg-[var(--card)] shadow-lg text-xs font-medium`;
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => el.remove(), 3400);
+  }
+
+  function loadSettings() {
+    try { return JSON.parse(localStorage.getItem('citeprism_settings_v2') || '{}'); } catch { return {}; }
+  }
+  function saveSettings(obj) {
+    try { localStorage.setItem('citeprism_settings_v2', JSON.stringify(obj)); } catch {}
+  }
+
+  let libraries = [];
+  let activeLib = null;
+  let topicMap = new Map();
+  let paperMap = new Map();
+  let paperAdj = new Map();
+  let haystackCache = new Map();
+  let settings = loadSettings();
+
+  const state = {
+    view: 'network',
+    originTopicId: 'all',
+    dimTab: 'papers',
+    kwSort: 'cited',
+    authorSort: 'score',
+    paperSort: 'sig',
+    centerPaperId: null,
+    selectedPaperId: null,
+    selectedViaOriginTopic: 'all',
+    bViewMode: 'origin',
+    history: [],
+    bubbleMetric: 'attention',
+    neighborCap: 12,
+    topicMapMetric: 'cites',
+    timelineMode: 'count',
+    mustReadOnly: false,
+    advOpen: false,
+    filters: {
+      search: '', boolQuery: '', yearMin: 1950, yearMax: 2026,
+      tier: 'all', type: 'all', rs: 'all', minCites: 0, minJIF: 0, minH: 0, oaOnly: false,
+      keyword: '', authorId: '', authorName: '',
+    },
+  };
+
+  function rebuildIndexes() {
+    topicMap = new Map((activeLib.topics || []).map(t => [t.id, t]));
+    paperMap = new Map((activeLib.papers || []).map(p => [p.id, p]));
+    haystackCache = new Map();
+    paperAdj = new Map();
+    for (const p of (activeLib.papers || [])) paperAdj.set(p.id, []);
+    for (const e of (activeLib.paper_edges || [])) {
+      if (!paperMap.has(e.source) || !paperMap.has(e.target)) continue;
+      paperAdj.get(e.source).push({ peerId: e.target, kind: e.kind, weight: e.weight, label: e.label });
+      paperAdj.get(e.target).push({ peerId: e.source, kind: e.kind === 'cites' ? 'cited_by' : e.kind, weight: e.weight, label: e.kind === 'cites' ? '被引' : e.label });
+    }
+    const rank = { cites: 5, cited_by: 4, coauthor: 3, related: 2, topic_sim: 1 };
+    for (const [pid, arr] of paperAdj.entries()) {
+      const best = new Map();
+      for (const item of arr) {
+        const prev = best.get(item.peerId);
+        if (!prev || (rank[item.kind] || 0) > (rank[prev.kind] || 0) || ((rank[item.kind] === rank[prev.kind]) && item.weight > prev.weight)) {
+          best.set(item.peerId, item);
+        }
+      }
+      paperAdj.set(pid, Array.from(best.values()).sort((a, b) => ((rank[b.kind] || 0) * 0.4 + b.weight) - ((rank[a.kind] || 0) * 0.4 + a.weight)));
+    }
+  }
+
+  function activateLibrary(lib, keepFilters = false) {
+    activeLib = lib;
+    rebuildIndexes();
+    const papers = activeLib.papers || [];
+    const yrMin = papers.length ? Math.min(...papers.map(p => p.y)) : 1950;
+    const yrMax = papers.length ? Math.max(...papers.map(p => p.y)) : new Date().getFullYear();
+    activeLib.meta = activeLib.meta || {};
+    activeLib.meta.year_min = yrMin;
+    activeLib.meta.year_max = yrMax;
+    activeLib.meta.paper_count = papers.length;
+
+    if (!keepFilters) {
+      state.filters = {
+        search: '', boolQuery: '', yearMin: yrMin, yearMax: yrMax,
+        tier: 'all', type: 'all', rs: 'all', minCites: 0, minJIF: 0, minH: 0, oaOnly: false,
+        keyword: '', authorId: '', authorName: '',
+      };
+      state.mustReadOnly = false;
+      document.getElementById('searchInput').value = '';
+    }
+    state.history = [];
+    const defPaper = papers.find(p => (p.d || '').toLowerCase().includes('physrevlett.77.3865')) || papers[0] || null;
+    state.centerPaperId = defPaper ? defPaper.id : null;
+    state.selectedPaperId = defPaper ? defPaper.id : null;
+    state.originTopicId = defPaper ? (defPaper.pt || (activeLib.topics[0]?.id || 'all')) : 'all';
+    state.selectedViaOriginTopic = state.originTopicId;
+    state.bViewMode = 'origin';
+    syncAdvInputs();
+    renderAll();
+    rebuildNetworkGraph(true);
+    try { localStorage.setItem('citeprism_last_lib', lib.id); } catch {}
+  }
+
+  async function persistActiveLib() {
+    await CitePrismStore.save(activeLib);
+    if (!libraries.some(l => l.id === activeLib.id)) libraries.push(activeLib);
+    renderLibSelect();
+  }
+
+  function renderLibSelect() {
+    const sel = document.getElementById('libSelect');
+    sel.innerHTML = libraries.map(l => `<option value="${esc(l.id)}" ${activeLib && l.id === activeLib.id ? 'selected' : ''}>${esc(l.name)} (${(l.papers || []).length})</option>`).join('');
+  }
+
+  function getHaystack(p) {
+    if (!haystackCache.has(p.id)) {
+      haystackCache.set(p.id, [
+        p.t, p.ab, p.j, p.d, p.y, p.trz, p.note || '',
+        ...(p.kw || []),
+        ...(p.a || []).map(x => x.n),
+        ...Object.keys(p.ts || {}).map(tid => {
+          const tp = topicMap.get(tid);
+          return tp ? (tp.name_zh + ' ' + (tp.name_en || '') + ' ' + tp.short_zh) : tid;
+        })
+      ].join(' ').toLowerCase());
+    }
+    return haystackCache.get(p.id);
+  }
+
+  function evalBoolQuery(query, text) {
+    const q = (query || '').trim();
+    if (!q) return true;
+    const tokens = [];
+    const re = /\(|\)|"[^"]+"|\bAND\b|\bOR\b|\bNOT\b|[^\s()]+/gi;
+    let m; while ((m = re.exec(q)) !== null) tokens.push(m[0]);
+    if (!tokens.length) return true;
+    let idx = 0;
+    const parseExpr = () => parseOr();
+    const parseOr = () => { let l = parseAnd(); while (idx < tokens.length && tokens[idx].toUpperCase() === 'OR') { idx++; l = l || parseAnd(); } return l; };
+    const parseAnd = () => {
+      let l = parseNot();
+      while (idx < tokens.length) {
+        const up = tokens[idx].toUpperCase();
+        if (up === 'AND') { idx++; l = l && parseNot(); }
+        else if (up === 'OR' || tokens[idx] === ')') break;
+        else l = l && parseNot();
+      }
+      return l;
+    };
+    const parseNot = () => { if (idx < tokens.length && tokens[idx].toUpperCase() === 'NOT') { idx++; return !parsePrimary(); } return parsePrimary(); };
+    const parsePrimary = () => {
+      if (idx >= tokens.length) return true;
+      const tok = tokens[idx++];
+      if (tok === '(') { const v = parseExpr(); if (tokens[idx] === ')') idx++; return v; }
+      return text.includes(tok.replace(/^"|"$/g, '').toLowerCase());
+    };
+    try { return parseExpr(); } catch { return true; }
+  }
+
+  function getFilteredPapers() {
+    const f = state.filters;
+    const qTerms = f.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const tid = state.originTopicId;
+    return (activeLib.papers || []).filter(p => {
+      if (tid !== 'all' && !(p.ts && tid in p.ts)) return false;
+      if (state.mustReadOnly && p.tr === 'core' && p.rs !== 'must') return false;
+      if (p.y < f.yearMin || p.y > f.yearMax) return false;
+      if (f.tier !== 'all' && p.tr !== f.tier) return false;
+      if (f.type !== 'all' && p.ty !== f.type) return false;
+      if (f.rs !== 'all' && (p.rs || 'unread') !== f.rs) return false;
+      if (f.minCites > 0 && p.c < f.minCites) return false;
+      if (f.minJIF > 0 && p.jf < f.minJIF) return false;
+      if (f.minH > 0 && p.bh < f.minH) return false;
+      if (f.oaOnly && !p.oa) return false;
+      if (f.keyword && !((p.kw || []).some(k => k.toLowerCase() === f.keyword.toLowerCase()) || getHaystack(p).includes(f.keyword.toLowerCase()))) return false;
+      if (f.authorId && !(p.a || []).some(a => a.id === f.authorId || a.n === f.authorName)) return false;
+      if (qTerms.length && !qTerms.every(t => getHaystack(p).includes(t))) return false;
+      if (f.boolQuery.trim() && !evalBoolQuery(f.boolQuery, getHaystack(p))) return false;
+      return true;
+    });
+  }
+
+  function sortPapers(list) {
+    const s = state.paperSort;
+    return [...list].sort((a, b) => {
+      if (s === 'cites') return b.c - a.c;
+      if (s === 'cpy') return b.cy - a.cy;
+      if (s === 'jif') return b.jf - a.jf || b.c - a.c;
+      if (s === 'aif') return b.bh - a.bh || b.bi - a.bi;
+      if (s === 'newest') return b.y - a.y || b.cy - a.cy;
+      if (s === 'oldest') return a.y - b.y || b.c - a.c;
+      return b.sg - a.sg || b.c - a.c;
+    });
+  }
+
+  function getAttentionInTopic(p, tid) {
+    if (!p) return 0;
+    if (!tid || tid === 'all') return p.sg || 0;
+    if (p.ts && tid in p.ts) return p.ts[tid];
+    const tp = topicMap.get(tid);
+    if (!tp) return 0;
+    const hs = getHaystack(p);
+    let hit = 0;
+    for (const kw of (tp.match_kws || [tp.name_zh, tp.short_zh]).slice(0, 6)) {
+      if (kw && hs.includes(String(kw).toLowerCase())) hit++;
+    }
+    return hit ? Math.min(29, 10 + hit * 6) : 0;
+  }
+
+  function shortPaperLabel(p) {
+    const lastName = (p.a && p.a[0] && p.a[0].n) ? p.a[0].n.split(/\s+/).pop() : (p.t || 'Paper').slice(0, 8);
+    return `${lastName} (${p.y})`;
+  }
+
+  function getThemeColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const val = (k, fb) => cs.getPropertyValue(k).trim() || fb;
+    const bg = val('--background', '#0f172a');
+    const isLight = document.documentElement.classList.contains('light') ||
+      (/^rgb\((\d+),\s*(\d+),\s*(\d+)/.test(bg) && (() => {
+        const m = bg.match(/\d+/g).map(Number);
+        return (m[0] * 299 + m[1] * 587 + m[2] * 114) / 1000 > 140;
+      })());
+    return {
+      isLight, bg,
+      card: val('--card', isLight ? '#ffffff' : '#1e293b'),
+      fg: val('--foreground', isLight ? '#0f172a' : '#f1f5f9'),
+      muted: val('--muted-foreground', isLight ? '#64748b' : '#94a3b8'),
+      border: val('--border', isLight ? '#cbd5e1' : '#334155'),
+      primary: val('--primary', '#3b82f6'),
+      warning: val('--warning', '#f59e0b'),
+      success: val('--success', '#10b981'),
+    };
+  }
+
+  // =========================================================================
+  // Header, Left Panel, Inspector Rendering
+  // =========================================================================
+  function renderHeader() {
+    renderLibSelect();
+    const m = activeLib.meta || {};
+    document.getElementById('metaBadge').textContent =
+      `${(activeLib.papers || []).length} 篇 · ${m.author_count || 0} 位学者 · ${m.year_min || '—'}–${m.year_max || '—'}`;
+
+    document.querySelectorAll('.view-tab').forEach(btn => {
+      const act = btn.dataset.view === state.view;
+      btn.className = 'view-tab px-2.5 py-1 rounded-md text-xs font-medium transition ' +
+        (act ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+    });
+
+    const mr = document.getElementById('mustReadBtn');
+    mr.className = 'px-2.5 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap transition ' +
+      (state.mustReadOnly ? 'border-[var(--warning)] soft-warning text-[var(--warning)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]');
+
+    const f = state.filters;
+    const ac = [f.boolQuery.trim(), f.yearMin > (m.year_min || 0) || f.yearMax < (m.year_max || 9999), f.tier !== 'all', f.type !== 'all', f.rs !== 'all', f.minCites > 0, f.minJIF > 0, f.minH > 0, f.oaOnly, f.keyword, f.authorId].filter(Boolean).length;
+    const badge = document.getElementById('advCountBadge');
+    badge.textContent = String(ac);
+    badge.classList.toggle('hidden', ac === 0);
+    document.getElementById('clearSearchBtn').classList.toggle('hidden', !f.search);
+
+    const chips = [];
+    if (f.keyword) chips.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full soft-primary text-[var(--primary)]">关键词: ${esc(f.keyword)} <button onclick="clearChip('keyword')">✕</button></span>`);
+    if (f.authorId) chips.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full soft-warning text-[var(--warning)]">作者: ${esc(f.authorName)} <button onclick="clearChip('author')">✕</button></span>`);
+    document.getElementById('activeFilterChips').innerHTML = chips.join('');
+    document.getElementById('matchSummary').textContent = `命中 ${getFilteredPapers().length} / ${(activeLib.papers || []).length} 篇`;
+
+    // Topic strip
+    const strip = document.getElementById('topicStrip');
+    let html = `<button data-topic="all" class="shrink-0 px-2.5 py-1 rounded-full text-xs border transition flex items-center gap-1.5 ${
+      state.originTopicId === 'all' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-medium' : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'
+    }">全部话题 <span class="opacity-75 tabular-nums">${(activeLib.papers || []).length}</span></button>`;
+    for (const t of (activeLib.topics || [])) {
+      const cnt = (activeLib.papers || []).filter(p => p.ts && t.id in p.ts).length;
+      const act = state.originTopicId === t.id;
+      html += `<button data-topic="${esc(t.id)}" class="shrink-0 px-2.5 py-1 rounded-full text-xs border transition flex items-center gap-1.5 ${
+        act ? 'bg-[var(--card)] border-[var(--primary)] topic-chip-active font-medium' : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+      }"><span class="w-2 h-2 rounded-full shrink-0" style="background:${t.color}"></span><span>${esc(t.short_zh)}</span><span class="opacity-70 tabular-nums">${cnt}</span></button>`;
+    }
+    html += `<button id="stripAddTopicBtn" class="shrink-0 px-2 py-1 rounded-full text-xs border border-dashed border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]">+ 编辑话题</button>`;
+    strip.innerHTML = html;
+    strip.querySelectorAll('button[data-topic]').forEach(b => b.addEventListener('click', () => setOriginTopic(b.dataset.topic, true)));
+    document.getElementById('stripAddTopicBtn').addEventListener('click', openTopicModal);
+  }
+  window.clearChip = (k) => {
+    if (k === 'keyword') state.filters.keyword = '';
+    if (k === 'author') { state.filters.authorId = ''; state.filters.authorName = ''; }
+    renderAll();
+  };
+
+  function setOriginTopic(tid, autoFocus = false) {
+    state.originTopicId = tid;
+    state.selectedViaOriginTopic = tid;
+    if (autoFocus && tid !== 'all') {
+      const list = sortPapers(getFilteredPapers());
+      if (list.length) {
+        const cur = paperMap.get(state.centerPaperId);
+        if (!cur || !(tid in (cur.ts || {}))) {
+          state.centerPaperId = list[0].id;
+          state.selectedPaperId = list[0].id;
+        }
+      }
+    }
+    renderAll();
+    if (state.view === 'network') rebuildNetworkGraph(true);
+  }
+
+  function renderLeftPanel() {
+    const hero = document.getElementById('topicHero');
+    const filtered = getFilteredPapers();
+    const t = state.originTopicId !== 'all' ? topicMap.get(state.originTopicId) : null;
+
+    if (t) {
+      const tPapers = (activeLib.papers || []).filter(p => p.ts && t.id in p.ts);
+      const seminal = [...tPapers].sort((a, b) => (a.y <= 2010 ? 0 : 1) - (b.y <= 2010 ? 0 : 1) || b.c - a.c)[0];
+      const review = [...tPapers].filter(p => p.ty === 'review' && p.id !== seminal?.id).sort((a, b) => b.c - a.c)[0];
+      const modern = [...tPapers].filter(p => p.y >= 2020 && p.id !== seminal?.id && p.id !== review?.id).sort((a, b) => b.cy - a.cy)[0];
+      const guide = [seminal && { tag: '① 奠基', p: seminal }, review && { tag: '② 综述', p: review }, modern && { tag: '③ 前沿', p: modern }].filter(Boolean);
+      const ifs = tPapers.filter(w => w.jf > 0).map(w => w.jf);
+      const avgIf = ifs.length ? (ifs.reduce((a, b) => a + b, 0) / ifs.length) : 0;
+
+      hero.innerHTML = `
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${t.color}"></span>
+          <h2 class="text-sm font-semibold truncate">${esc(t.name_zh)}</h2>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] line-clamp-2">${esc(t.description || '')}</p>
+        <div class="grid grid-cols-3 gap-1.5 text-xs text-center">
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--card-border)] px-2 py-1"><div class="font-semibold tabular-nums">${tPapers.length}</div><div class="text-[var(--muted-foreground)]">论文数</div></div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--card-border)] px-2 py-1"><div class="font-semibold tabular-nums">${fmtNum(tPapers.reduce((s, p) => s + p.c, 0))}</div><div class="text-[var(--muted-foreground)]">总被引</div></div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--card-border)] px-2 py-1"><div class="font-semibold tabular-nums text-[var(--primary)]">${avgIf.toFixed(1)}</div><div class="text-[var(--muted-foreground)]">Cited IF</div></div>
+        </div>
+        ${guide.length ? `
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--card-border)] p-2 space-y-1">
+            <div class="text-xs font-medium text-[var(--warning)]">💡 先读这 ${guide.length} 篇</div>
+            ${guide.map(g => `<button data-guide="${g.p.id}" class="w-full text-left flex items-center justify-between gap-2 px-1.5 py-0.5 rounded hover:bg-[var(--secondary)] text-xs"><span class="truncate"><span class="text-[var(--primary)] font-medium mr-1">${g.tag}</span>${esc(shortPaperLabel(g.p))}</span><span class="text-[var(--muted-foreground)] tabular-nums shrink-0">${fmtNum(g.p.c)}引</span></button>`).join('')}
+          </div>
+        ` : ''}
+      `;
+      hero.querySelectorAll('button[data-guide]').forEach(b => b.addEventListener('click', () => focusCenterPaper(b.dataset.guide, t.id, true)));
+    } else {
+      const ifs = filtered.filter(p => p.jf > 0).map(p => p.jf);
+      hero.innerHTML = `
+        <h2 class="text-sm font-semibold truncate">${esc(activeLib.name)}</h2>
+        <div class="grid grid-cols-3 gap-1.5 text-xs text-center">
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--card-border)] px-2 py-1"><div class="font-semibold tabular-nums">${filtered.length}</div><div class="text-[var(--muted-foreground)]">命中论文</div></div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--card-border)] px-2 py-1"><div class="font-semibold tabular-nums">${fmtNum(filtered.reduce((s, p) => s + p.c, 0))}</div><div class="text-[var(--muted-foreground)]">总被引</div></div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--card-border)] px-2 py-1"><div class="font-semibold tabular-nums text-[var(--primary)]">${ifs.length ? (ifs.reduce((a, b) => a + b, 0) / ifs.length).toFixed(1) : '0.0'}</div><div class="text-[var(--muted-foreground)]">均值IF</div></div>
+        </div>
+      `;
+    }
+
+    document.querySelectorAll('.dim-tab').forEach(btn => {
+      const act = btn.dataset.dim === state.dimTab;
+      btn.className = 'dim-tab py-2 px-1.5 border-b-2 transition text-center ' +
+        (act ? 'border-[var(--primary)] text-[var(--primary)] font-semibold' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+    });
+
+    const toolbar = document.getElementById('dimToolbar');
+    const listEl = document.getElementById('dimList');
+
+    if (state.dimTab === 'keywords') {
+      toolbar.innerHTML = `<span class="text-[var(--muted-foreground)]">点击关键词筛选</span>
+        <select id="kwSortSel" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs">
+          <option value="cited" ${state.kwSort === 'cited' ? 'selected' : ''}>被引总量</option>
+          <option value="if" ${state.kwSort === 'if' ? 'selected' : ''}>均Cited IF</option>
+          <option value="count" ${state.kwSort === 'count' ? 'selected' : ''}>频次</option>
+        </select>`;
+      document.getElementById('kwSortSel').addEventListener('change', (e) => { state.kwSort = e.target.value; renderLeftPanel(); });
+      const km = new Map();
+      for (const p of filtered) {
+        for (const kw of (p.kw || [])) {
+          const kl = kw.toLowerCase();
+          if (!km.has(kl)) km.set(kl, { keyword: kw, count: 0, cited: 0, ifs: [] });
+          const r = km.get(kl); r.count++; r.cited += p.c; if (p.jf > 0) r.ifs.push(p.jf);
+        }
+      }
+      const kws = Array.from(km.values()).map(r => ({ ...r, avg_if: r.ifs.length ? r.ifs.reduce((a, b) => a + b, 0) / r.ifs.length : 0 }));
+      kws.sort((a, b) => state.kwSort === 'if' ? b.avg_if - a.avg_if : state.kwSort === 'count' ? b.count - a.count : b.cited - a.cited);
+      const top = kws.slice(0, 28);
+      const maxV = Math.max(1, ...top.map(k => state.kwSort === 'if' ? k.avg_if : state.kwSort === 'count' ? k.count : k.cited));
+      listEl.innerHTML = top.length ? top.map(k => {
+        const v = state.kwSort === 'if' ? k.avg_if : state.kwSort === 'count' ? k.count : k.cited;
+        const active = state.filters.keyword.toLowerCase() === k.keyword.toLowerCase();
+        return `<button data-kw="${esc(k.keyword)}" class="w-full text-left p-2 rounded-lg border transition ${active ? 'border-[var(--primary)] soft-primary' : 'border-[var(--card-border)] bg-[var(--background)] hover-border-primary'}">
+          <div class="flex justify-between gap-2 text-xs"><span class="font-medium truncate">${esc(k.keyword)}</span><span class="tabular-nums text-[var(--muted-foreground)] shrink-0">${k.count}篇 · IF ${k.avg_if.toFixed(1)}</span></div>
+          <div class="mt-1 flex items-center gap-2"><div class="flex-1 h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden"><div class="h-full rounded-full" style="width:${Math.max(8, Math.round((v / maxV) * 100))}%;background:${t ? t.color : 'var(--primary)'}"></div></div><span class="text-xs tabular-nums font-medium">${fmtNum(k.cited)}引</span></div>
+        </button>`;
+      }).join('') : `<div class="text-center text-xs text-[var(--muted-foreground)] py-8">暂无关键词</div>`;
+      listEl.querySelectorAll('button[data-kw]').forEach(b => b.addEventListener('click', () => {
+        state.filters.keyword = state.filters.keyword.toLowerCase() === b.dataset.kw.toLowerCase() ? '' : b.dataset.kw;
+        renderAll();
+      }));
+      return;
+    }
+
+    if (state.dimTab === 'authors') {
+      toolbar.innerHTML = `<span class="text-[var(--muted-foreground)]">点击学者筛选</span>
+        <select id="authSortSel" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs">
+          <option value="score" ${state.authorSort === 'score' ? 'selected' : ''}>综合影响力</option>
+          <option value="if" ${state.authorSort === 'if' ? 'selected' : ''}>Author IF</option>
+          <option value="h" ${state.authorSort === 'h' ? 'selected' : ''}>h-index</option>
+          <option value="cites" ${state.authorSort === 'cites' ? 'selected' : ''}>总被引</option>
+        </select>`;
+      document.getElementById('authSortSel').addEventListener('change', (e) => { state.authorSort = e.target.value; renderLeftPanel(); });
+      const instL = new Map();
+      for (const tp of (activeLib.topics || [])) for (const au of (tp.top_authors || [])) if (au.id) instL.set(au.id, au.institution || '');
+      const am = new Map();
+      for (const p of filtered) for (const a of (p.a || [])) {
+        const key = a.id || a.n;
+        if (!am.has(key)) am.set(key, { id: a.id || a.n, name: a.n, h: a.h || 0, aif: a.if || 0, totalC: a.c || 0, inst: a.inst || instL.get(a.id) || '', papers: 0, topicC: 0, topPaper: p });
+        const r = am.get(key); r.papers++; r.topicC += p.c; r.h = Math.max(r.h, a.h || 0); r.aif = Math.max(r.aif, a.if || 0); r.totalC = Math.max(r.totalC, a.c || 0);
+        if (p.c > r.topPaper.c) r.topPaper = p;
+      }
+      const authors = Array.from(am.values()).map(r => ({ ...r, score: r.h * 0.42 + Math.min(100, r.aif * 2.5) * 0.3 + Math.log10(r.topicC + 1) * 14 + (r.papers >= 2 ? 10 : 0) }));
+      authors.sort((a, b) => state.authorSort === 'if' ? b.aif - a.aif : state.authorSort === 'h' ? b.h - a.h : state.authorSort === 'cites' ? b.totalC - a.totalC : b.score - a.score);
+      const top = authors.slice(0, 30);
+      listEl.innerHTML = top.length ? top.map((au, i) => `
+        <div class="p-2.5 rounded-lg border transition space-y-1 ${state.filters.authorId === au.id ? 'border-[var(--warning)] soft-warning' : 'border-[var(--card-border)] bg-[var(--background)] hover-border-primary'}">
+          <div class="flex items-start justify-between gap-2">
+            <button data-aid="${esc(au.id)}" data-aname="${esc(au.name)}" class="text-left min-w-0 flex-1">
+              <div class="flex items-center gap-1.5"><span class="text-xs px-1.5 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] tabular-nums">#${i + 1}</span><span class="text-xs font-semibold truncate">${esc(au.name)}</span></div>
+              ${au.inst ? `<div class="text-xs text-[var(--muted-foreground)] truncate mt-0.5">${esc(au.inst)}</div>` : ''}
+            </button>
+            <button data-rep="${au.topPaper.id}" class="shrink-0 text-xs px-2 py-0.5 rounded soft-primary text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] transition">代表作</button>
+          </div>
+          <div class="flex flex-wrap gap-x-3 text-xs tabular-nums">
+            <span><span class="text-[var(--muted-foreground)]">h</span> <strong>${au.h}</strong></span>
+            <span><span class="text-[var(--muted-foreground)]">IF</span> <strong class="text-[var(--primary)]">${au.aif.toFixed(1)}</strong></span>
+            <span><span class="text-[var(--muted-foreground)]">引</span> <strong>${fmtNum(au.totalC)}</strong></span>
+            <span class="text-[var(--muted-foreground)]">${au.papers}篇</span>
+          </div>
+        </div>
+      `).join('') : `<div class="text-center text-xs text-[var(--muted-foreground)] py-8">暂无作者</div>`;
+      listEl.querySelectorAll('button[data-aid]').forEach(b => b.addEventListener('click', () => {
+        if (state.filters.authorId === b.dataset.aid) { state.filters.authorId = ''; state.filters.authorName = ''; }
+        else { state.filters.authorId = b.dataset.aid; state.filters.authorName = b.dataset.aname; }
+        renderAll();
+      }));
+      listEl.querySelectorAll('button[data-rep]').forEach(b => b.addEventListener('click', () => focusCenterPaper(b.dataset.rep, state.originTopicId, true)));
+      return;
+    }
+
+    toolbar.innerHTML = `<span class="text-[var(--muted-foreground)] tabular-nums">共 ${filtered.length} 篇</span>
+      <select id="paperSortSel" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs">
+        <option value="sig" ${state.paperSort === 'sig' ? 'selected' : ''}>综合意义分</option>
+        <option value="cites" ${state.paperSort === 'cites' ? 'selected' : ''}>总被引</option>
+        <option value="cpy" ${state.paperSort === 'cpy' ? 'selected' : ''}>年均被引</option>
+        <option value="jif" ${state.paperSort === 'jif' ? 'selected' : ''}>期刊 Cited IF</option>
+        <option value="aif" ${state.paperSort === 'aif' ? 'selected' : ''}>作者 h-index</option>
+        <option value="newest" ${state.paperSort === 'newest' ? 'selected' : ''}>最新</option>
+        <option value="oldest" ${state.paperSort === 'oldest' ? 'selected' : ''}>最古</option>
+      </select>`;
+    document.getElementById('paperSortSel').addEventListener('change', (e) => { state.paperSort = e.target.value; renderLeftPanel(); });
+    const sorted = sortPapers(filtered);
+    listEl.innerHTML = sorted.length ? sorted.map(p => {
+      const tc = tierColors[p.tr] || tierColors.core;
+      const rsMeta = READING_STATUS_META[p.rs || 'unread'];
+      const isCenter = p.id === state.centerPaperId;
+      const isSel = p.id === state.selectedPaperId;
+      const att = getAttentionInTopic(p, state.originTopicId);
+      const col = (topicMap.get(p.pt) || {}).color || '#3b82f6';
+      return `<div data-pid="${p.id}" class="paper-card cursor-pointer p-2.5 rounded-lg border transition space-y-1.5 ${
+        isCenter ? 'border-[var(--primary)] soft-primary' : isSel ? 'border-[var(--warning)] soft-warning' : 'border-[var(--card-border)] bg-[var(--background)] hover-border-primary'
+      }">
+        <div class="flex items-center justify-between gap-1 text-xs">
+          <div class="flex items-center gap-1 min-w-0 flex-wrap">
+            <span class="px-1.5 rounded border font-medium whitespace-nowrap" style="background:${tc.bg};color:${tc.fg};border-color:${tc.border}">${esc(p.trz)}</span>
+            ${p.rs && p.rs !== 'unread' ? `<span class="px-1 rounded text-xs" style="background:${rsMeta.bg};color:${rsMeta.color}">${rsMeta.label}</span>` : ''}
+            <span class="text-[var(--muted-foreground)] tabular-nums">${p.y}</span>
+          </div>
+          <span class="inline-flex items-center gap-1 tabular-nums text-[var(--muted-foreground)] shrink-0"><span class="w-2 h-2 rounded-full" style="background:${col}"></span>${att.toFixed(0)}</span>
+        </div>
+        <div class="text-xs font-semibold leading-snug line-clamp-2">${esc(p.t)}</div>
+        <div class="text-xs text-[var(--muted-foreground)] truncate">${esc((p.a || []).slice(0, 2).map(x => x.n).join(', '))}${p.a?.length > 2 ? ' et al.' : ''} · ${esc(p.j)}</div>
+        <div class="flex items-center justify-between text-xs tabular-nums">
+          <div class="flex gap-2"><span><strong>${fmtNum(p.c)}</strong>引</span><span class="text-[var(--muted-foreground)]">${fmtNum(p.cy)}/yr</span><span class="text-[var(--primary)]">IF ${p.jf.toFixed(1)}</span><span class="text-[var(--muted-foreground)]">h${p.bh}</span></div>
+          ${p.note ? `<span title="有个人批注">📝</span>` : ''}
+        </div>
+      </div>`;
+    }).join('') : `<div class="text-center text-xs text-[var(--muted-foreground)] py-8">未命中论文，试试放宽筛选或导入更多文献。</div>`;
+    listEl.querySelectorAll('.paper-card').forEach(c => c.addEventListener('click', () => focusCenterPaper(c.dataset.pid, state.originTopicId, true)));
+  }
+
+  function focusCenterPaper(pid, originTid = state.originTopicId, switchNet = false) {
+    const p = paperMap.get(pid);
+    if (!p) return;
+    if (state.centerPaperId && state.centerPaperId !== pid) {
+      state.history.push({ centerId: state.centerPaperId, originTopicId: state.selectedViaOriginTopic });
+      if (state.history.length > 25) state.history.shift();
+    }
+    state.centerPaperId = pid;
+    state.selectedPaperId = pid;
+    state.selectedViaOriginTopic = (originTid && originTid !== 'all') ? originTid : p.pt;
+    state.bViewMode = 'origin';
+    if (switchNet) state.view = 'network';
+    renderAll();
+    rebuildNetworkGraph(true);
+  }
+
+  function selectRelatedPaper(pid) {
+    if (!paperMap.has(pid)) return;
+    state.selectedPaperId = pid;
+    state.bViewMode = 'origin';
+    renderNetworkBanner(); renderInspector(); renderLeftPanel(); drawNetwork();
+  }
+
+  function renderNetworkBanner() {
+    const pA = paperMap.get(state.centerPaperId);
+    const pB = paperMap.get(state.selectedPaperId);
+    const oTid = state.selectedViaOriginTopic !== 'all' ? state.selectedViaOriginTopic : (pA ? pA.pt : '');
+    const oTopic = topicMap.get(oTid);
+    const bc = document.getElementById('breadcrumb');
+    let h = '';
+    if (oTopic) h += `<button id="bcT" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]"><span class="w-2 h-2 rounded-full" style="background:${oTopic.color}"></span>原话题: <strong>${esc(oTopic.short_zh)}</strong></button>`;
+    if (pA) h += `<span class="text-[var(--muted-foreground)]">›</span><button id="bcA" class="px-2 py-0.5 rounded-full border ${pB?.id === pA.id ? 'border-[var(--primary)] soft-primary text-[var(--primary)] font-medium' : 'border-[var(--border)] bg-[var(--background)]'}">A: ${esc(shortPaperLabel(pA))}</button>`;
+    if (pB && pA && pB.id !== pA.id) h += `<span class="text-[var(--muted-foreground)]">›</span><span class="px-2 py-0.5 rounded-full border border-[var(--warning)] soft-warning text-[var(--warning)] font-medium">B: ${esc(shortPaperLabel(pB))}</span>`;
+    bc.innerHTML = h;
+    document.getElementById('bcT')?.addEventListener('click', () => { state.view = 'topics'; renderAll(); });
+    document.getElementById('bcA')?.addEventListener('click', () => { state.selectedPaperId = pA.id; renderNetworkBanner(); renderInspector(); drawNetwork(); });
+    document.getElementById('backHistBtn').disabled = state.history.length === 0;
+
+    const dBar = document.getElementById('dualModeBar');
+    if (pA && pB && pB.id !== pA.id) {
+      const attB = getAttentionInTopic(pB, oTid);
+      const attA = getAttentionInTopic(pA, oTid);
+      dBar.classList.remove('hidden');
+      dBar.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="font-semibold text-[var(--primary)]">A→B 双视角</span>
+          <span><strong>${esc(shortPaperLabel(pB))}</strong> 在原话题「<span style="color:${oTopic?.color || 'inherit'}" class="font-semibold">${esc(oTopic?.short_zh || '全部')}</span>」关注度：<strong class="tabular-nums text-[var(--warning)]">${attB.toFixed(1)}</strong> <span class="text-[var(--muted-foreground)] tabular-nums">(对比A: ${attA.toFixed(1)})</span></span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="modeOrigBtn" class="px-2 py-1 rounded border text-xs font-medium ${state.bViewMode === 'origin' ? 'border-[var(--warning)] soft-warning text-[var(--warning)]' : 'border-[var(--border)] bg-[var(--background)]'}">🎯 原话题关注度</button>
+          <button id="modeSwBBtn" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">🔄 切换为 B 的网络</button>
+        </div>
+      `;
+      document.getElementById('modeOrigBtn').addEventListener('click', () => { state.bViewMode = 'origin'; state.bubbleMetric = 'attention'; updateMetricButtons(); rebuildNetworkGraph(false); });
+      document.getElementById('modeSwBBtn').addEventListener('click', () => focusCenterPaper(pB.id, oTid, true));
+    } else dBar.classList.add('hidden');
+  }
+
+  function renderInspector() {
+    const body = document.getElementById('inspectorBody');
+    const roleBadge = document.getElementById('inspectorRoleBadge');
+    const editBtn = document.getElementById('editPaperBtn');
+    const pA = paperMap.get(state.centerPaperId);
+    const p = paperMap.get(state.selectedPaperId) || pA;
+    if (!p) {
+      editBtn.classList.add('hidden');
+      roleBadge.textContent = '';
+      body.innerHTML = `<div class="text-xs text-[var(--muted-foreground)] py-8 text-center">导入文献或点击节点后在此查看详情与批注</div>`;
+      return;
+    }
+    editBtn.classList.remove('hidden');
+    const isB = pA && p.id !== pA.id;
+    const oTid = state.selectedViaOriginTopic !== 'all' ? state.selectedViaOriginTopic : p.pt;
+    const oTopic = topicMap.get(oTid);
+    const tc = tierColors[p.tr] || tierColors.core;
+    document.getElementById('inspectorTitle').innerHTML = isB
+      ? `<span class="w-2 h-2 rounded-full bg-[var(--warning)]"></span> 关联论文 B`
+      : `<span class="w-2 h-2 rounded-full bg-[var(--primary)]"></span> 中心论文 A`;
+    roleBadge.textContent = p.trz;
+    roleBadge.style.cssText = `background:${tc.bg};color:${tc.fg};border:1px solid ${tc.border}`;
+
+    // Structural Zero-LLM Delta when B != A
+    let deltaHtml = '';
+    if (isB) {
+      const dl = computeStructuralDelta(pA, p, oTopic);
+      const aiKey = `delta_${pA.id}`;
+      const cachedAI = p.ai?.[aiKey] || '';
+      deltaHtml = `
+        <div class="rounded-xl border border-[var(--warning)] soft-warning p-2.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between"><span class="font-semibold text-[var(--warning)]">A → B 增量对比卡</span><span class="text-[var(--muted-foreground)]">${esc(dl.direction)}</span></div>
+          <div class="grid grid-cols-3 gap-1.5 text-center tabular-nums">
+            <div class="rounded surface-solid p-1"><div class="font-semibold">${dl.attDelta >= 0 ? '+' : ''}${dl.attDelta}</div><div class="text-[var(--muted-foreground)]">关注度差</div></div>
+            <div class="rounded surface-solid p-1"><div class="font-semibold">${dl.cpyDelta >= 0 ? '+' : ''}${fmtNum(dl.cpyDelta)}</div><div class="text-[var(--muted-foreground)]">年均引差</div></div>
+            <div class="rounded surface-solid p-1"><div class="font-semibold">${dl.jifDelta >= 0 ? '+' : ''}${dl.jifDelta}</div><div class="text-[var(--muted-foreground)]">期刊IF差</div></div>
+          </div>
+          ${dl.newKw.length ? `<div class="text-[var(--muted-foreground)]">B 新增关键词：<span class="text-[var(--foreground)]">${dl.newKw.slice(0, 5).map(esc).join(' · ')}</span></div>` : ''}
+          ${cachedAI ? `<div class="rounded-lg bg-[var(--card)] border border-[var(--border)] p-2 whitespace-pre-wrap leading-relaxed">${esc(cachedAI)}</div>` : ''}
+          <div class="flex gap-1.5">
+            <button id="inspSwitchB" class="flex-1 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">🔄 切换为 B 的网络</button>
+            <button id="genAIDeltaBtn" class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] hover:soft-primary">✨ AI 解读</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const cachedSum = p.ai?.summary30 || '';
+      deltaHtml = `
+        <div class="rounded-xl border border-[var(--primary)] soft-primary p-2 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-medium text-[var(--primary)]">30 秒读前价值判断</span>
+            <button id="genAISumBtn" class="px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] hover:soft-primary">${cachedSum ? '重新生成' : '✨ AI 解读'}</button>
+          </div>
+          ${cachedSum ? `<div class="rounded-lg bg-[var(--card)] border border-[var(--border)] p-2 whitespace-pre-wrap leading-relaxed">${esc(cachedSum)}</div>` : `<div class="text-[var(--muted-foreground)]">系统分级：<strong>${esc(p.trz)}</strong> · 综合意义 <strong>${p.sg.toFixed(1)}</strong>/100（可选配 BYOK 大模型生成深度解读）</div>`}
+        </div>
+      `;
+    }
+
+    const adj = paperAdj.get(p.id) || [];
+    const renderNb = (x) => {
+      const peer = paperMap.get(x.peerId);
+      if (!peer) return '';
+      const pAtt = getAttentionInTopic(peer, oTid);
+      const col = (topicMap.get(peer.pt) || {}).color || '#3b82f6';
+      const sz = Math.max(18, Math.min(28, 16 + pAtt * 0.12));
+      return `<div class="flex items-center gap-2 p-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] hover-border-primary">
+        <div class="rounded-full flex items-center justify-center text-xs font-semibold tabular-nums shrink-0 text-white" style="width:${sz}px;height:${sz}px;background:${col}">${Math.round(pAtt)}</div>
+        <button data-selpeer="${peer.id}" class="text-left min-w-0 flex-1"><div class="text-xs font-medium line-clamp-1">${esc(peer.t)}</div><div class="text-xs text-[var(--muted-foreground)] tabular-nums">${esc(x.label)} · ${peer.y} · ${fmtNum(peer.c)}引</div></button>
+        <button data-ctrpeer="${peer.id}" class="shrink-0 text-xs px-1.5 py-0.5 rounded bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">切换</button>
+      </div>`;
+    };
+
+    body.innerHTML = `
+      ${deltaHtml}
+      <div class="space-y-1">
+        <h3 class="text-sm font-semibold leading-snug">${esc(p.t)}</h3>
+        <div class="text-xs text-[var(--muted-foreground)] flex flex-wrap items-center gap-1.5">
+          <span class="font-medium text-[var(--foreground)] tabular-nums">${p.y}</span> · <span>${esc(p.j)}</span>
+          ${p.oa ? `<span class="px-1.5 rounded soft-success text-[var(--success)] font-medium">OA</span>` : ''}
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs pt-0.5">
+          ${p.d ? `<a href="${esc(p.d)}" target="_blank" rel="noopener" class="text-[var(--link)] hover:underline">DOI ↗</a>` : ''}
+          ${p.u ? `<a href="${esc(p.u)}" target="_blank" rel="noopener" class="text-[var(--link)] hover:underline">OpenAlex/链接 ↗</a>` : ''}
+          ${p.ou ? `<a href="${esc(p.ou)}" target="_blank" rel="noopener" class="text-[var(--success)] hover:underline">免费 PDF ↗</a>` : ''}
+        </div>
+      </div>
+
+      <!-- Reading Status Pills -->
+      <div class="flex flex-wrap gap-1">
+        ${Object.entries(READING_STATUS_META).map(([k, meta]) => {
+          const act = (p.rs || 'unread') === k;
+          return `<button data-setrs="${k}" class="px-2 py-0.5 rounded-full text-xs border transition ${act ? 'font-semibold' : 'opacity-65 hover:opacity-100'}" style="${act ? `background:${meta.bg};color:${meta.color};border-color:${meta.color}` : 'border-color:var(--border)'}">${meta.label}</button>`;
+        }).join('')}
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 text-xs tabular-nums">
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2"><div class="text-[var(--muted-foreground)]">总被引 / 年均</div><div class="text-sm font-semibold">${fmtNum(p.c)} <span class="text-xs font-normal text-[var(--muted-foreground)]">(${fmtNum(p.cy)}/yr)</span></div></div>
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2"><div class="text-[var(--muted-foreground)]">期刊 Cited IF</div><div class="text-sm font-semibold text-[var(--primary)]">${p.jf.toFixed(2)}</div></div>
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2"><div class="text-[var(--muted-foreground)]">意义分 / FWCI</div><div class="text-sm font-semibold">${p.sg.toFixed(1)} <span class="text-xs font-normal text-[var(--muted-foreground)]">/ ${p.fw > 0 ? p.fw.toFixed(1) : '—'}</span></div></div>
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2"><div class="text-[var(--muted-foreground)]">最高作者 h / IF</div><div class="text-sm font-semibold">h${p.bh} <span class="text-xs font-normal text-[var(--muted-foreground)]">/ ${p.bi.toFixed(1)}</span></div></div>
+      </div>
+
+      <!-- Multi-Topic Attention -->
+      <div class="space-y-1">
+        <div class="text-xs font-semibold">关联话题与关注度</div>
+        ${Object.entries(p.ts || {}).sort((a, b) => b[1] - a[1]).map(([tid, sc]) => {
+          const tp = topicMap.get(tid); if (!tp) return '';
+          return `<button data-settopic="${esc(tid)}" class="w-full text-left flex items-center gap-2 p-1.5 rounded-lg border transition ${tid === oTid ? 'border-[var(--primary)] soft-primary' : 'border-[var(--card-border)] bg-[var(--background)]'}">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${tp.color}"></span>
+            <span class="text-xs w-24 truncate">${esc(tp.short_zh)}</span>
+            <div class="flex-1 h-2 rounded-full bg-[var(--secondary)] overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, sc)}%;background:${tp.color}"></div></div>
+            <span class="text-xs tabular-nums font-semibold w-7 text-right">${sc.toFixed(0)}</span>
+          </button>`;
+        }).join('')}
+      </div>
+
+      <!-- Authors -->
+      ${(p.a || []).length ? `<div class="space-y-1"><div class="text-xs font-semibold">核心作者</div><div class="flex flex-wrap gap-1">${p.a.map(au => `<button data-fauth="${esc(au.id || au.n)}" data-fname="${esc(au.n)}" class="text-xs px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--background)] hover:border-[var(--warning)]">${esc(au.n)} <span class="text-[var(--muted-foreground)] tabular-nums">h${au.h || 0}</span></button>`).join('')}</div></div>` : ''}
+
+      <!-- Personal Notes -->
+      <div class="space-y-1">
+        <div class="flex items-center justify-between text-xs"><span class="font-semibold">个人批注 / 避坑记录</span><span id="noteSavedTip" class="text-[var(--muted-foreground)]">自动保存</span></div>
+        <textarea id="paperNoteInput" rows="3" placeholder="记下：关键假设、适用边界、代码仓库、或为什么觉得它水/必读..."
+          class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">${esc(p.note || '')}</textarea>
+      </div>
+
+      ${p.ab ? `<div class="space-y-1"><div class="text-xs font-semibold">摘要预览</div><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(p.ab)}</p></div>` : ''}
+      ${(p.kw || []).length ? `<div class="flex flex-wrap gap-1">${p.kw.map(k => `<button data-kwchip="${esc(k)}" class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">${esc(k)}</button>`).join('')}</div>` : ''}
+
+      <div class="space-y-1.5 pt-2 border-t border-[var(--border)]">
+        <div class="text-xs font-semibold">关联论文（数字 = 原话题关注度）</div>
+        ${adj.slice(0, 12).map(renderNb).join('') || `<div class="text-xs text-[var(--muted-foreground)]">暂无足够关联，可导入更多相关文献。</div>`}
+      </div>
+    `;
+
+    document.getElementById('inspSwitchB')?.addEventListener('click', () => focusCenterPaper(p.id, oTid, true));
+    document.getElementById('genAIDeltaBtn')?.addEventListener('click', () => runAIDelta(pA, p, oTopic));
+    document.getElementById('genAISumBtn')?.addEventListener('click', () => runAISummary(p));
+    body.querySelectorAll('button[data-setrs]').forEach(b => b.addEventListener('click', async () => {
+      p.rs = b.dataset.setrs;
+      await persistActiveLib();
+      renderInspector(); renderLeftPanel();
+    }));
+    body.querySelectorAll('button[data-settopic]').forEach(b => b.addEventListener('click', () => setOriginTopic(b.dataset.settopic, false)));
+    body.querySelectorAll('button[data-fauth]').forEach(b => b.addEventListener('click', () => {
+      state.filters.authorId = b.dataset.fauth; state.filters.authorName = b.dataset.fname; state.dimTab = 'papers'; renderAll();
+    }));
+    body.querySelectorAll('button[data-kwchip]').forEach(b => b.addEventListener('click', () => { state.filters.keyword = b.dataset.kwchip; state.dimTab = 'papers'; renderAll(); }));
+    body.querySelectorAll('button[data-selpeer]').forEach(b => b.addEventListener('click', () => selectRelatedPaper(b.dataset.selpeer)));
+    body.querySelectorAll('button[data-ctrpeer]').forEach(b => b.addEventListener('click', () => focusCenterPaper(b.dataset.ctrpeer, oTid, true)));
+
+    let noteTimer = null;
+    document.getElementById('paperNoteInput').addEventListener('input', (e) => {
+      p.note = e.target.value;
+      haystackCache.delete(p.id);
+      document.getElementById('noteSavedTip').textContent = '保存中...';
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(async () => {
+        await persistActiveLib();
+        const el = document.getElementById('noteSavedTip');
+        if (el) el.textContent = '已保存';
+      }, 400);
+    });
+  }
+
+  async function runAISummary(p) {
+    if (!settings.llmBase || !settings.llmModel) {
+      toast('未配置 BYOK 大模型：请在右上角「设置」填入 DeepSeek / OpenAI / Ollama 信息', 'info');
+      document.getElementById('settingsModal').classList.remove('hidden');
+      return;
+    }
+    const btn = document.getElementById('genAISumBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '生成中...'; }
+    try {
+      const txt = await callBYOKLLM([
+        { role: 'system', content: '你是克制严谨的科研信息压缩助手。用中文输出极高信息密度的 4 行卡片：①核心贡献 ②为什么值得读/或不值得 ③适用边界或潜在局限 ④建议阅读深度（跳过/扫摘要/精读）。' },
+        { role: 'user', content: `标题: ${p.t}\n年份: ${p.y}\n期刊: ${p.j} (IF ${p.jf})\n被引: ${p.c} (${p.cy}/yr)\n关键词: ${(p.kw || []).join(', ')}\n摘要: ${p.ab || '无'}` },
+      ], { baseUrl: settings.llmBase, model: settings.llmModel, apiKey: settings.llmKey });
+      p.ai = p.ai || {}; p.ai.summary30 = txt;
+      await persistActiveLib();
+      renderInspector();
+      toast('已生成并缓存 30 秒必读判断', 'success');
+    } catch (e) { toast(e.message, 'error'); renderInspector(); }
+  }
+
+  async function runAIDelta(pA, pB, oTopic) {
+    if (!settings.llmBase || !settings.llmModel) {
+      toast('未配置 BYOK 大模型：请在右上角「设置」填入 API 信息（当前已展示零成本结构对比）', 'info');
+      document.getElementById('settingsModal').classList.remove('hidden');
+      return;
+    }
+    const btn = document.getElementById('genAIDeltaBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '生成中...'; }
+    try {
+      const txt = await callBYOKLLM([
+        { role: 'system', content: '你是科研增量分析助手。对比论文 A 和论文 B，用中文简洁输出 4 点：①B 相比 A 改了什么关键假设/方法 ②优势与代价 ③在原话题下谁更值得优先读 ④可能翻车/失效边界。' },
+        { role: 'user', content: `原话题: ${oTopic?.name_zh || '通用'}\n论文A (${pA.y}, ${pA.c}引): ${pA.t}\n摘要A: ${pA.ab || '无'}\n\n论文B (${pB.y}, ${pB.c}引): ${pB.t}\n摘要B: ${pB.ab || '无'}` },
+      ], { baseUrl: settings.llmBase, model: settings.llmModel, apiKey: settings.llmKey });
+      pB.ai = pB.ai || {}; pB.ai[`delta_${pA.id}`] = txt;
+      await persistActiveLib();
+      renderInspector();
+      toast('已生成并缓存 A→B 增量解读', 'success');
+    } catch (e) { toast(e.message, 'error'); renderInspector(); }
+  }
+
+  function updateMetricButtons() {
+    document.querySelectorAll('.metric-btn').forEach(btn => {
+      const act = btn.dataset.metric === state.bubbleMetric;
+      btn.className = 'metric-btn px-2 py-0.5 rounded transition ' + (act ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-medium' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+    });
+  }
+
+  // =========================================================================
+  // Canvas 1: Interactive Force Network (Paper A -> Multi-Topics + Papers B)
+  // =========================================================================
+  let netNodes = [], netEdges = [], netCam = { x: 0, y: 0, zoom: 1 };
+  let netHoverId = null, netDragging = null, netPanning = false, netPanStart = {}, netMoved = false, netAnim = null, netSteps = 0;
+
+  function metricRadius(n) {
+    if (n.kind === 'center') return 36;
+    if (n.kind === 'topic') return 20 + Math.sqrt(Math.max(10, n.attention)) * 1.45;
+    const p = n.paper, m = state.bubbleMetric;
+    let r = m === 'attention' ? getAttentionInTopic(p, state.selectedViaOriginTopic) / 100
+      : m === 'cited' ? Math.min(1, Math.log10(p.c + 10) / 5.4)
+      : m === 'cpy' ? Math.min(1, Math.log10(p.cy + 5) / 3.7)
+      : m === 'jif' ? Math.min(1, p.jf / 40)
+      : m === 'aif' ? Math.min(1, p.bh / 140) : p.sg / 100;
+    return 15 + r * 18;
+  }
+  function metricText(n) {
+    if (n.kind === 'topic') return String(Math.round(n.attention));
+    const p = n.paper, m = state.bubbleMetric;
+    if (m === 'attention') return String(Math.round(getAttentionInTopic(p, state.selectedViaOriginTopic)));
+    if (m === 'cited') return fmtNum(p.c);
+    if (m === 'cpy') return fmtNum(p.cy);
+    if (m === 'jif') return p.jf.toFixed(1);
+    if (m === 'aif') return 'h' + p.bh;
+    return String(Math.round(p.sg));
+  }
+
+  function rebuildNetworkGraph(resetPos = true) {
+    const pA = paperMap.get(state.centerPaperId);
+    document.getElementById('emptyNetOverlay').classList.toggle('hidden', !!pA);
+    if (!pA) { netNodes = []; netEdges = []; drawNetwork(); return; }
+    const oTid = state.selectedViaOriginTopic !== 'all' ? state.selectedViaOriginTopic : pA.pt;
+    const prev = new Map(netNodes.map(n => [n.id, { x: n.x, y: n.y }]));
+    netNodes = []; netEdges = [];
+    netNodes.push({ id: 'P:' + pA.id, pid: pA.id, kind: 'center', paper: pA, label: shortPaperLabel(pA), color: (topicMap.get(pA.pt) || {}).color || '#3b82f6', x: 0, y: 0, vx: 0, vy: 0, attention: getAttentionInTopic(pA, oTid), r: 36 });
+
+    const ts = Object.entries(pA.ts || {}).sort((a, b) => b[1] - a[1]);
+    ts.forEach(([tid, sc], i) => {
+      const tp = topicMap.get(tid); if (!tp) return;
+      const ang = -Math.PI * 0.85 + (ts.length > 1 ? (i / (ts.length - 1)) * Math.PI * 0.9 : Math.PI * 0.45);
+      const dist = 160 + (100 - sc) * 0.8;
+      const nid = 'T:' + tid;
+      const pr = !resetPos ? prev.get(nid) : null;
+      const node = { id: nid, tid, kind: 'topic', topic: tp, label: tp.short_zh, color: tp.color, attention: sc, isOrigin: tid === oTid, x: pr ? pr.x : Math.cos(ang) * dist, y: pr ? pr.y : Math.sin(ang) * dist, vx: 0, vy: 0, r: 24 };
+      node.r = metricRadius(node);
+      netNodes.push(node);
+      netEdges.push({ source: netNodes[0].id, target: nid, kind: 'topic', weight: sc / 100, color: tp.color, label: String(Math.round(sc)) });
+    });
+
+    const nbs = (paperAdj.get(pA.id) || []).slice(0, state.neighborCap);
+    nbs.forEach((nb, i) => {
+      const pB = paperMap.get(nb.peerId); if (!pB) return;
+      const ang = Math.PI * 0.08 + (nbs.length > 1 ? (i / (nbs.length - 1)) * Math.PI * 1.12 : 0.5);
+      const att = getAttentionInTopic(pB, oTid);
+      const dist = 240 + (100 - att) * 0.8;
+      const nid = 'P:' + pB.id;
+      const pr = !resetPos ? prev.get(nid) : null;
+      const node = { id: nid, pid: pB.id, kind: 'paper', paper: pB, label: shortPaperLabel(pB), color: (topicMap.get(pB.pt) || {}).color || '#64748b', attention: att, x: pr ? pr.x : Math.cos(ang) * dist, y: pr ? pr.y : Math.sin(ang) * dist, vx: 0, vy: 0, r: 20 };
+      node.r = metricRadius(node);
+      netNodes.push(node);
+      netEdges.push({ source: netNodes[0].id, target: nid, kind: nb.kind, weight: nb.weight, label: nb.label, isOriginHighlight: pB.ts && oTid in pB.ts });
+      for (const [tid, sc] of Object.entries(pB.ts || {})) {
+        const tnid = 'T:' + tid;
+        if (netNodes.some(x => x.id === tnid) && (tid === oTid || sc >= 65)) {
+          netEdges.push({ source: nid, target: tnid, kind: 'paper_topic', weight: sc / 100, color: (topicMap.get(tid) || {}).color || '#94a3b8', isOriginLink: tid === oTid });
+        }
+      }
+    });
+    if (resetPos) { fitNetworkZoom(); }
+    netSteps = resetPos ? 85 : 28;
+    startNetLoop();
+  }
+
+  function fitNetworkZoom() {
+    const wrap = document.getElementById('canvasWrap');
+    const w = wrap.clientWidth || 720, h = wrap.clientHeight || 480;
+    let maxR = 180;
+    for (const n of netNodes) maxR = Math.max(maxR, Math.hypot(n.x, n.y) + n.r + 54);
+    netCam.zoom = Math.max(0.45, Math.min(1.12, Math.min(w, h) / (maxR * 2.02)));
+    netCam.x = 0; netCam.y = 0;
+  }
+
+  function startNetLoop() {
+    if (netAnim) return;
+    const tick = () => {
+      if (netSteps > 0 || netDragging) {
+        for (const n of netNodes) {
+          n.r = metricRadius(n);
+          if (n.kind === 'center' || (netDragging && netDragging.id === n.id)) continue;
+          const tr = n.kind === 'topic' ? 168 + (100 - n.attention) * 0.6 : 265 + (100 - n.attention) * 0.55;
+          const d = Math.hypot(n.x, n.y) || 1;
+          n.vx += (n.x / d) * (tr - d) * 0.04; n.vy += (n.y / d) * (tr - d) * 0.04;
+        }
+        for (let i = 0; i < netNodes.length; i++) for (let j = i + 1; j < netNodes.length; j++) {
+          const a = netNodes[i], b = netNodes[j];
+          const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 0.1, minD = a.r + b.r + 36;
+          if (dist < minD) {
+            const push = (minD - dist) * 0.18, ux = dx / dist, uy = dy / dist;
+            if (a.kind !== 'center' && netDragging?.id !== a.id) { a.vx -= ux * push; a.vy -= uy * push; }
+            if (b.kind !== 'center' && netDragging?.id !== b.id) { b.vx += ux * push; b.vy += uy * push; }
+          }
+        }
+        for (const n of netNodes) if (n.kind !== 'center' && netDragging?.id !== n.id) { n.vx *= 0.72; n.vy *= 0.72; n.x += n.vx; n.y += n.vy; }
+        if (netSteps > 0) netSteps--;
+      }
+      drawNetwork();
+      if (netSteps > 0 || netDragging) netAnim = requestAnimationFrame(tick); else netAnim = null;
+    };
+    netAnim = requestAnimationFrame(tick);
+  }
+
+  function drawNetwork() {
+    const canvas = document.getElementById('netCanvas');
+    const wrap = document.getElementById('canvasWrap');
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const tc = getThemeColors();
+    ctx.clearRect(0, 0, w, h);
+    if (!netNodes.length) return;
+
+    ctx.fillStyle = tc.isLight ? 'rgba(15,23,42,0.055)' : 'rgba(255,255,255,0.045)';
+    for (let gx = (w / 2 + netCam.x) % 28; gx < w; gx += 28) for (let gy = (h / 2 + netCam.y) % 28; gy < h; gy += 28) ctx.fillRect(gx, gy, 1.4, 1.4);
+
+    ctx.save();
+    ctx.translate(w / 2 + netCam.x, h / 2 + netCam.y);
+    ctx.scale(netCam.zoom, netCam.zoom);
+    const byId = new Map(netNodes.map(n => [n.id, n]));
+    const selId = state.selectedPaperId ? 'P:' + state.selectedPaperId : null;
+    const focus = netHoverId || (selId !== 'P:' + state.centerPaperId ? selId : null);
+
+    for (const e of netEdges) {
+      if (e.kind !== 'paper_topic') continue;
+      const a = byId.get(e.source), b = byId.get(e.target); if (!a || !b) continue;
+      const act = focus && (e.source === focus || e.target === focus);
+      if (!act && !e.isOriginLink) continue;
+      ctx.save(); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = e.color; ctx.globalAlpha = act ? 0.85 : (state.bViewMode === 'origin' ? 0.22 : 0.08);
+      ctx.lineWidth = act ? 1.5 + e.weight * 3.5 : 1 + e.weight * 1.4; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.restore();
+    }
+    for (const e of netEdges) {
+      if (e.kind === 'paper_topic') continue;
+      const a = byId.get(e.source), b = byId.get(e.target); if (!a || !b) continue;
+      const dim = focus && e.source !== focus && e.target !== focus;
+      ctx.save(); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      if (e.kind === 'topic') { ctx.strokeStyle = e.color; ctx.lineWidth = 2 + e.weight * 5; ctx.globalAlpha = dim ? 0.2 : 0.75; }
+      else {
+        const km = edgeKindMeta[e.kind] || edgeKindMeta.topic_sim;
+        ctx.strokeStyle = km.color || (tc.isLight ? '#475569' : '#94a3b8'); ctx.lineWidth = 1.4 + e.weight * 2.1;
+        ctx.setLineDash(km.dash); ctx.globalAlpha = dim ? 0.14 : (e.isOriginHighlight ? 0.78 : 0.45);
+      }
+      ctx.stroke();
+      if ((e.kind === 'cites' || e.kind === 'cited_by') && !dim) {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x), ex = b.x - Math.cos(ang) * (b.r + 4), ey = b.y - Math.sin(ang) * (b.r + 4);
+        ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - Math.cos(ang - 0.35) * 9, ey - Math.sin(ang - 0.35) * 9);
+        ctx.lineTo(ex - Math.cos(ang + 0.35) * 9, ey - Math.sin(ang + 0.35) * 9);
+        ctx.closePath(); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+      }
+      if (e.kind === 'topic' && !dim) {
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        ctx.setLineDash([]); ctx.globalAlpha = 0.96; ctx.beginPath(); ctx.arc(mx, my, 11, 0, Math.PI * 2);
+        ctx.fillStyle = e.color; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = tc.card; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = '600 10px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e.label, mx, my + 0.5);
+      }
+      ctx.restore();
+    }
+    for (const n of netNodes) {
+      const isH = netHoverId === n.id, isS = selId === n.id;
+      const isD = focus && !isH && !isS && n.kind !== 'center' && !netEdges.some(e => (e.source === focus && e.target === n.id) || (e.target === focus && e.source === n.id));
+      ctx.save(); ctx.globalAlpha = isD ? 0.32 : 1;
+      if (n.kind === 'center' || isS || n.isOrigin || isH) {
+        ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (n.kind === 'center' ? 8 : 6), 0, Math.PI * 2);
+        ctx.strokeStyle = isS && n.kind !== 'center' ? tc.warning : n.color; ctx.lineWidth = 2.8; ctx.globalAlpha = isD ? 0.2 : 0.65; ctx.stroke(); ctx.globalAlpha = isD ? 0.32 : 1;
+      }
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fillStyle = n.kind === 'center' ? n.color : tc.card; ctx.fill();
+      ctx.lineWidth = n.kind === 'center' ? 3 : (isS ? 3 : 2.3); ctx.strokeStyle = n.kind === 'center' ? tc.card : (isS ? tc.warning : n.color); ctx.stroke();
+      if (n.kind !== 'center') { ctx.beginPath(); ctx.arc(n.x, n.y, n.r - 2.3, 0, Math.PI * 2); ctx.fillStyle = n.color; ctx.globalAlpha = isD ? 0.08 : 0.16; ctx.fill(); ctx.globalAlpha = isD ? 0.32 : 1; }
+      ctx.fillStyle = n.kind === 'center' ? '#fff' : tc.fg;
+      ctx.font = `700 ${n.kind === 'center' ? 12 : 11}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(n.kind === 'center' ? 'A' : metricText(n), n.x, n.kind === 'center' ? n.y - 6 : n.y);
+      if (n.kind === 'center') { ctx.font = '600 10px -apple-system, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(fmtNum(n.paper.c) + '引', n.x, n.y + 9); }
+      const ly = n.y + n.r + 12, text = n.kind === 'topic' ? (n.isOrigin ? `★ ${n.label}` : n.label) : n.label;
+      ctx.font = `${n.kind === 'center' || n.isOrigin || isS ? '700' : '500'} 11.5px -apple-system, "PingFang SC", sans-serif`;
+      const tw = ctx.measureText(text).width;
+      ctx.fillStyle = tc.isLight ? 'rgba(255,255,255,0.88)' : 'rgba(15,23,42,0.82)';
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(n.x - tw / 2 - 5, ly - 8, tw + 10, 16, 4) : ctx.rect(n.x - tw / 2 - 5, ly - 8, tw + 10, 16); ctx.fill();
+      ctx.fillStyle = n.isOrigin ? n.color : (isS && n.kind !== 'center' ? tc.warning : tc.fg); ctx.fillText(text, n.x, ly + 0.5);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function s2w(cx, cy) {
+    const w = document.getElementById('canvasWrap').clientWidth, h = document.getElementById('canvasWrap').clientHeight;
+    return { x: (cx - w / 2 - netCam.x) / netCam.zoom, y: (cy - h / 2 - netCam.y) / netCam.zoom };
+  }
+  function hitNet(wx, wy) { for (let i = netNodes.length - 1; i >= 0; i--) if (Math.hypot(wx - netNodes[i].x, wy - netNodes[i].y) <= netNodes[i].r + 6) return netNodes[i]; return null; }
+
+  function setupNetEvents() {
+    const c = document.getElementById('netCanvas'), tip = document.getElementById('netTooltip');
+    c.addEventListener('pointerdown', (e) => {
+      const r = c.getBoundingClientRect(), hit = hitNet(...Object.values(s2w(e.clientX - r.left, e.clientY - r.top)));
+      netMoved = false;
+      if (hit) { netDragging = hit; c.setPointerCapture(e.pointerId); startNetLoop(); }
+      else { netPanning = true; netPanStart = { x: e.clientX, y: e.clientY, cx: netCam.x, cy: netCam.y }; c.setPointerCapture(e.pointerId); }
+    });
+    c.addEventListener('pointermove', (e) => {
+      const r = c.getBoundingClientRect(), wp = s2w(e.clientX - r.left, e.clientY - r.top);
+      if (netDragging) { netMoved = true; if (netDragging.kind !== 'center') { netDragging.x = wp.x; netDragging.y = wp.y; netDragging.vx = 0; netDragging.vy = 0; } drawNetwork(); return; }
+      if (netPanning) { if (Math.hypot(e.clientX - netPanStart.x, e.clientY - netPanStart.y) > 3) netMoved = true; netCam.x = netPanStart.cx + e.clientX - netPanStart.x; netCam.y = netPanStart.cy + e.clientY - netPanStart.y; drawNetwork(); return; }
+      const hit = hitNet(wp.x, wp.y);
+      if ((hit?.id || null) !== netHoverId) { netHoverId = hit?.id || null; c.style.cursor = hit ? 'pointer' : 'grab'; drawNetwork(); }
+      if (hit) {
+        tip.classList.remove('hidden'); tip.style.left = Math.min(window.innerWidth - 290, e.clientX + 14) + 'px'; tip.style.top = Math.min(window.innerHeight - 150, e.clientY + 14) + 'px';
+        if (hit.kind === 'topic') tip.innerHTML = `<div class="font-semibold" style="color:${hit.color}">${esc(hit.topic.name_zh)}</div><div class="tabular-nums">当前论文关注度: <strong>${hit.attention.toFixed(1)}</strong></div><div class="text-[var(--primary)]">点击设为原话题筛选</div>`;
+        else { const p = hit.paper; tip.innerHTML = `<div class="font-semibold">${esc(p.t)}</div><div class="text-[var(--muted-foreground)]">${p.y} · ${esc(p.j)} · ${esc(p.trz)}</div><div class="tabular-nums">被引 <strong>${fmtNum(p.c)}</strong> · IF <strong>${p.jf.toFixed(1)}</strong> · h<strong>${p.bh}</strong></div><div class="text-[var(--warning)]">原话题关注度: <strong>${getAttentionInTopic(p, state.selectedViaOriginTopic).toFixed(1)}</strong></div>`; }
+      } else tip.classList.add('hidden');
+    });
+    c.addEventListener('pointerup', (e) => {
+      if (netDragging && !netMoved) {
+        if (netDragging.kind === 'topic') setOriginTopic(netDragging.tid, false);
+        else if (netDragging.kind === 'paper') selectRelatedPaper(netDragging.pid);
+        else { state.selectedPaperId = netDragging.pid; renderNetworkBanner(); renderInspector(); drawNetwork(); }
+      }
+      netDragging = null; netPanning = false; try { c.releasePointerCapture(e.pointerId); } catch {}
+    });
+    c.addEventListener('pointerleave', () => { tip.classList.add('hidden'); netHoverId = null; drawNetwork(); });
+    c.addEventListener('dblclick', (e) => {
+      const r = c.getBoundingClientRect(), hit = hitNet(...Object.values(s2w(e.clientX - r.left, e.clientY - r.top)));
+      if (hit?.kind === 'paper') focusCenterPaper(hit.pid, state.selectedViaOriginTopic, true);
+      else if (hit?.kind === 'topic') setOriginTopic(hit.tid, true);
+    });
+    c.addEventListener('wheel', (e) => { e.preventDefault(); netCam.zoom = Math.max(0.4, Math.min(2.4, netCam.zoom * (e.deltaY < 0 ? 1.1 : 0.91))); drawNetwork(); }, { passive: false });
+  }
+
+  // Canvas 2: Topic Map & Canvas 3: Timeline
+  let topicNodes = [], tlBars = [];
+  function drawTopicMap() {
+    const c = document.getElementById('topicCanvas'), w = c.parentElement.clientWidth, h = c.parentElement.clientHeight;
+    if (!w || !h) return;
+    const dpr = window.devicePixelRatio || 1; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); const tc = getThemeColors(); ctx.clearRect(0, 0, w, h);
+    const ts = activeLib.topics || [];
+    document.getElementById('topicMapTitle').textContent = `${activeLib.name} · ${ts.length} 个话题全景图`;
+    if (!ts.length) return;
+    const maxV = Math.max(1, ...ts.map(t => state.topicMapMetric === 'count' ? t.paper_count : state.topicMapMetric === 'if' ? t.avg_journal_if : t.total_citations));
+    topicNodes = ts.map((t, i) => {
+      const a = (i / ts.length) * Math.PI * 2 - Math.PI / 2;
+      const v = state.topicMapMetric === 'count' ? t.paper_count : state.topicMapMetric === 'if' ? t.avg_journal_if : t.total_citations;
+      return { t, x: w / 2 + Math.cos(a) * Math.min(w * 0.35, 250), y: h / 2 + Math.sin(a) * Math.min(h * 0.34, 175), r: 24 + Math.sqrt(v / maxV) * 28 };
+    });
+    const byId = new Map(topicNodes.map(n => [n.t.id, n]));
+    for (const e of (activeLib.topic_edges || [])) {
+      const a = byId.get(e.source), b = byId.get(e.target); if (!a || !b) continue;
+      ctx.save(); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      const act = state.originTopicId === e.source || state.originTopicId === e.target;
+      ctx.strokeStyle = act ? tc.primary : tc.border; ctx.globalAlpha = act ? 0.85 : 0.45; ctx.lineWidth = Math.min(7, 1 + e.shared_count * 0.7); ctx.stroke(); ctx.restore();
+    }
+    for (const n of topicNodes) {
+      ctx.save();
+      if (state.originTopicId === n.t.id) { ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 6, 0, Math.PI * 2); ctx.strokeStyle = n.t.color; ctx.lineWidth = 3; ctx.globalAlpha = 0.7; ctx.stroke(); ctx.globalAlpha = 1; }
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fillStyle = tc.card; ctx.fill(); ctx.lineWidth = 2.6; ctx.strokeStyle = n.t.color; ctx.stroke();
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r - 2.5, 0, Math.PI * 2); ctx.fillStyle = n.t.color; ctx.globalAlpha = 0.2; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = tc.fg; ctx.font = '700 11px -apple-system, "PingFang SC", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n.t.short_zh, n.x, n.y - 6);
+      ctx.fillStyle = tc.muted; ctx.font = '600 10px -apple-system, sans-serif';
+      ctx.fillText(state.topicMapMetric === 'count' ? `${n.t.paper_count}篇` : state.topicMapMetric === 'if' ? `IF ${(n.t.avg_journal_if || 0).toFixed(1)}` : fmtNum(n.t.total_citations || 0), n.x, n.y + 10);
+      ctx.restore();
+    }
+  }
+
+  function renderTimelineView() {
+    document.querySelectorAll('.tlmode-btn').forEach(b => {
+      const act = b.dataset.tlmode === state.timelineMode;
+      b.className = 'tlmode-btn px-2.5 py-1 rounded border text-xs ' + (act ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+    });
+    const pool = state.originTopicId === 'all' ? (activeLib.papers || []) : (activeLib.papers || []).filter(p => p.ts && state.originTopicId in p.ts);
+    document.getElementById('tlSubtitle').textContent = pool.length ? `当前范围 ${Math.min(...pool.map(p => p.y))}–${Math.max(...pool.map(p => p.y))}，共 ${pool.length} 篇` : '暂无论文';
+    const c = document.getElementById('timelineCanvas'), w = c.parentElement.clientWidth || 720, h = c.parentElement.clientHeight || 200;
+    const dpr = window.devicePixelRatio || 1; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); const tc = getThemeColors(); ctx.clearRect(0, 0, w, h);
+    const minY = pool.length ? Math.floor(Math.min(...pool.map(p => p.y)) / 10) * 10 : 2000;
+    const maxY = pool.length ? Math.floor(Math.max(...pool.map(p => p.y)) / 10) * 10 : 2020;
+    const decs = []; for (let d = minY; d <= maxY; d += 10) decs.push(d);
+    const buckets = decs.map(dec => { const a = pool.filter(p => p.y >= dec && p.y < dec + 10); return { dec, label: `${dec}s`, count: a.length, cites: a.reduce((s, p) => s + p.c, 0) }; });
+    const maxV = Math.max(1, ...buckets.map(b => state.timelineMode === 'cites' ? b.cites : b.count));
+    const padL = 44, padR = 16, padT = 18, padB = 28, cw = w - padL - padR, ch = h - padT - padB, bw = cw / Math.max(1, buckets.length);
+    const col = (topicMap.get(state.originTopicId) || {}).color || tc.primary;
+    tlBars = [];
+    buckets.forEach((b, i) => {
+      const v = state.timelineMode === 'cites' ? b.cites : b.count, bh = (v / maxV) * ch, x = padL + i * bw + bw * 0.16, wd = bw * 0.68, y = padT + ch - bh;
+      const inR = b.dec + 9 >= state.filters.yearMin && b.dec <= state.filters.yearMax;
+      ctx.fillStyle = inR ? col : tc.border; ctx.globalAlpha = inR ? 0.85 : 0.45;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, wd, Math.max(2, bh), [5, 5, 0, 0]) : ctx.rect(x, y, wd, Math.max(2, bh)); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = tc.fg; ctx.font = '600 11px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(state.timelineMode === 'cites' ? fmtNum(v) : String(v), x + wd / 2, y - 6);
+      ctx.fillStyle = tc.muted; ctx.fillText(b.label, x + wd / 2, h - 10);
+      tlBars.push({ x, width: wd, dec: b.dec });
+    });
+    const ms = [...pool].sort((a, b) => b.sg - a.sg).slice(0, 18).sort((a, b) => a.y - b.y);
+    document.getElementById('milestoneList').innerHTML = ms.map(p => `<button data-ms="${p.id}" class="text-left p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] hover:border-[var(--primary)] flex gap-2.5 items-start">
+      <span class="shrink-0 text-xs font-bold tabular-nums px-2 py-1 rounded text-white" style="background:${(topicMap.get(p.pt) || {}).color || '#3b82f6'}">${p.y}</span>
+      <div class="min-w-0"><div class="text-xs font-semibold line-clamp-2">${esc(p.t)}</div><div class="text-xs text-[var(--muted-foreground)] tabular-nums">${fmtNum(p.c)}引 · IF ${p.jf.toFixed(1)} · ${esc(p.trz)}</div></div>
+    </button>`).join('');
+    document.querySelectorAll('button[data-ms]').forEach(b => b.addEventListener('click', () => focusCenterPaper(b.dataset.ms, state.originTopicId === 'all' ? paperMap.get(b.dataset.ms).pt : state.originTopicId, true)));
+  }
+
+  // =========================================================================
+  // Modals: Import, Topic Manager, Library Manager, Paper Editor, Settings
+  // =========================================================================
+  let pendingImportText = '', pendingImportFilename = '';
+  function openImportModal(tab = 'file') {
+    document.getElementById('importModal').classList.remove('hidden');
+    switchImpTab(tab);
+  }
+  function switchImpTab(tab) {
+    document.querySelectorAll('.imp-tab').forEach(b => {
+      const act = b.dataset.imptab === tab;
+      b.className = 'imp-tab flex-1 py-2 border-b-2 transition ' + (act ? 'border-[var(--primary)] text-[var(--primary)] font-semibold' : 'border-transparent text-[var(--muted-foreground)]');
+    });
+    document.getElementById('impTabFile').classList.toggle('hidden', tab !== 'file');
+    document.getElementById('impTabSearch').classList.toggle('hidden', tab !== 'search');
+    document.getElementById('impTabManual').classList.toggle('hidden', tab !== 'manual');
+  }
+  function updateImportDetect() {
+    const raw = document.getElementById('impPasteArea').value || pendingImportText;
+    const res = detectAndParse(raw, pendingImportFilename);
+    const map = { bibtex: 'BibTeX', ris: 'RIS', csv: 'CSV/TSV', doi: 'DOI/ID 列表', json_lib: '知识棱镜 JSON 库包' };
+    document.getElementById('impDetectBadge').textContent = res.entries.length ? `已识别 ${map[res.format] || res.format} · ${res.entries.length} 篇` : '';
+  }
+
+  async function finalizeImportedPapers(papers, targetMode, newName, recluster) {
+    if (targetMode === 'new') {
+      const lib = {
+        id: 'lib_' + Date.now().toString(36),
+        name: (newName || '').trim() || `自定义库 (${new Date().toLocaleDateString()})`,
+        topics: [], papers, topic_edges: [], paper_edges: [], meta: {},
+      };
+      recomputeLibraryGraph(lib, { recluster: true, maxTopics: Math.min(10, Math.max(4, Math.ceil(papers.length / 8))) });
+      libraries.push(lib);
+      await CitePrismStore.save(lib);
+      activateLibrary(lib, false);
+      toast(`已创建新库「${lib.name}」，共 ${lib.papers.length} 篇`, 'success');
+    } else {
+      activeLib.papers = [...(activeLib.papers || []), ...papers];
+      recomputeLibraryGraph(activeLib, { recluster: recluster && (!activeLib.topics || activeLib.topics.length < 2) });
+      await persistActiveLib();
+      activateLibrary(activeLib, true);
+      toast(`已合并至「${activeLib.name}」，当前共 ${activeLib.papers.length} 篇`, 'success');
+    }
+  }
+
+  // Topic manager
+  let draftTopics = [];
+  function openTopicModal() {
+    draftTopics = (activeLib.topics || []).map(t => ({ ...t, match_kws: [...(t.match_kws || [t.name_zh])] }));
+    renderTopicMgrList();
+    document.getElementById('topicModal').classList.remove('hidden');
+  }
+  function renderTopicMgrList() {
+    document.getElementById('topicMgrList').innerHTML = draftTopics.map((t, i) => `
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5">
+        <div class="flex items-center gap-2">
+          <input type="color" data-ti="${i}" data-tf="color" value="${t.color || '#3b82f6'}" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent" />
+          <input type="text" data-ti="${i}" data-tf="short_zh" value="${esc(t.short_zh)}" placeholder="短标签" class="w-28 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]" />
+          <input type="text" data-ti="${i}" data-tf="name_zh" value="${esc(t.name_zh)}" placeholder="完整话题名称" class="flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]" />
+          <button data-tdel="${i}" class="px-2 py-1 text-[var(--error)] hover-soft-error rounded">删除</button>
+        </div>
+        <input type="text" data-ti="${i}" data-tf="kws" value="${esc((t.match_kws || []).join(', '))}" placeholder="匹配关键词（逗号分隔，留空按名称匹配）" class="w-full px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]" />
+      </div>
+    `).join('') || `<div class="text-center text-[var(--muted-foreground)] py-6">暂无话题，点击左下角新增或自动聚类。</div>`;
+    document.querySelectorAll('#topicMgrList [data-ti]').forEach(inp => inp.addEventListener('input', () => {
+      const i = Number(inp.dataset.ti), f = inp.dataset.tf;
+      if (f === 'kws') draftTopics[i].match_kws = inp.value.split(/[,，;]+/).map(s => s.trim()).filter(Boolean);
+      else draftTopics[i][f] = inp.value;
+    }));
+    document.querySelectorAll('#topicMgrList [data-tdel]').forEach(b => b.addEventListener('click', () => { draftTopics.splice(Number(b.dataset.tdel), 1); renderTopicMgrList(); }));
+  }
+
+  // Library manager
+  function openLibModal() {
+    document.getElementById('libMgrList').innerHTML = libraries.map(l => `
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg border ${l.id === activeLib.id ? 'border-[var(--primary)] soft-primary' : 'border-[var(--border)] bg-[var(--background)]'}">
+        <div class="min-w-0 flex-1">
+          <div class="font-semibold truncate">${esc(l.name)} ${l.isDemo ? '<span class="text-xs px-1.5 rounded bg-[var(--secondary)] text-[var(--muted-foreground)]">示范</span>' : ''}</div>
+          <div class="text-[var(--muted-foreground)] tabular-nums">${(l.papers || []).length} 篇 · ${(l.topics || []).length} 个话题</div>
+        </div>
+        <div class="flex gap-1 shrink-0">
+          ${l.id !== activeLib.id ? `<button data-lsw="${esc(l.id)}" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">切换</button>` : ''}
+          <button data-lren="${esc(l.id)}" class="px-2 py-1 rounded border border-[var(--border)]">重命名</button>
+          ${!l.isDemo ? `<button data-ldel="${esc(l.id)}" class="px-2 py-1 rounded border border-[var(--error)] text-[var(--error)]">删除</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+    document.querySelectorAll('[data-lsw]').forEach(b => b.addEventListener('click', () => {
+      const lib = libraries.find(x => x.id === b.dataset.lsw);
+      if (lib) { activateLibrary(lib); document.getElementById('libModal').classList.add('hidden'); }
+    }));
+    document.querySelectorAll('[data-lren]').forEach(b => b.addEventListener('click', async () => {
+      const lib = libraries.find(x => x.id === b.dataset.lren);
+      const nm = lib && prompt('输入新的知识库名称：', lib.name);
+      if (nm && nm.trim()) { lib.name = nm.trim(); await CitePrismStore.save(lib); renderLibSelect(); openLibModal(); if (lib.id === activeLib.id) renderLeftPanel(); }
+    }));
+    document.querySelectorAll('[data-ldel]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('确认从本地浏览器删除此知识库？（建议先导出 .json 备份）')) return;
+      const id = b.dataset.ldel;
+      await CitePrismStore.remove(id);
+      libraries = libraries.filter(x => x.id !== id);
+      if (activeLib.id === id) activateLibrary(libraries[0]);
+      openLibModal();
+    }));
+    document.getElementById('libModal').classList.remove('hidden');
+  }
+
+  // Paper editor
+  function openPaperEditor() {
+    const p = paperMap.get(state.selectedPaperId) || paperMap.get(state.centerPaperId);
+    if (!p) return;
+    document.getElementById('epTitle').value = p.t || '';
+    document.getElementById('epYear').value = p.y || 2025;
+    document.getElementById('epJournal').value = p.j || '';
+    document.getElementById('epCites').value = p.c || 0;
+    document.getElementById('epJIF').value = p.jf || 0;
+    document.getElementById('epKeywords').value = (p.kw || []).join(', ');
+    document.getElementById('epAbstract').value = p.ab || '';
+    const pins = new Set(p.manualTopics || Object.keys(p.ts || {}));
+    document.getElementById('epTopicsWrap').innerHTML = (activeLib.topics || []).map(t => `
+      <label class="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" value="${esc(t.id)}" ${pins.has(t.id) ? 'checked' : ''} class="ep-tchk accent-[var(--primary)]" />
+        <span class="w-2 h-2 rounded-full" style="background:${t.color}"></span>${esc(t.short_zh)}
+      </label>
+    `).join('');
+    document.getElementById('editPaperModal').classList.remove('hidden');
+  }
+
+  // Sync & Render All
+  function syncAdvInputs() {
+    document.getElementById('yearMin').value = state.filters.yearMin;
+    document.getElementById('yearMax').value = state.filters.yearMax;
+    document.getElementById('tierFilter').value = state.filters.tier;
+    document.getElementById('typeFilter').value = state.filters.type;
+    document.getElementById('rsFilter').value = state.filters.rs;
+    document.getElementById('minCites').value = state.filters.minCites || '';
+    document.getElementById('minJIF').value = state.filters.minJIF || '';
+    document.getElementById('minH').value = state.filters.minH || 0;
+    document.getElementById('oaOnly').checked = state.filters.oaOnly;
+    document.getElementById('boolQuery').value = state.filters.boolQuery;
+  }
+
+  function renderAll() {
+    renderHeader(); renderLeftPanel(); updateMetricButtons();
+    document.getElementById('viewNetwork').classList.toggle('hidden', state.view !== 'network');
+    document.getElementById('viewNetwork').classList.toggle('flex', state.view === 'network');
+    document.getElementById('viewTopics').classList.toggle('hidden', state.view !== 'topics');
+    document.getElementById('viewTopics').classList.toggle('flex', state.view === 'topics');
+    document.getElementById('viewTimeline').classList.toggle('hidden', state.view !== 'timeline');
+    document.getElementById('viewTimeline').classList.toggle('flex', state.view === 'timeline');
+    document.querySelectorAll('.tmetric-btn').forEach(b => b.className = 'tmetric-btn px-2 py-0.5 rounded ' + (b.dataset.tmetric === state.topicMapMetric ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'));
+    if (state.view === 'network') { renderNetworkBanner(); drawNetwork(); }
+    if (state.view === 'topics') drawTopicMap();
+    if (state.view === 'timeline') renderTimelineView();
+    renderInspector();
+  }
+
+  // =========================================================================
+  // Initialization & Event Wiring
+  // =========================================================================
+  async function init() {
+    const stored = await CitePrismStore.listAll();
+    const hasDemo = stored.some(l => l.id === DEMO_LIB_DATA.id);
+    libraries = hasDemo ? stored : [DEMO_LIB_DATA, ...stored];
+    if (!hasDemo) await CitePrismStore.save(DEMO_LIB_DATA);
+    let lastId = null; try { lastId = localStorage.getItem('citeprism_last_lib'); } catch {}
+    const initial = libraries.find(l => l.id === lastId) || libraries[0];
+
+    // Modal close buttons
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.close).classList.add('hidden')));
+    document.querySelectorAll('.imp-tab').forEach(b => b.addEventListener('click', () => switchImpTab(b.dataset.imptab)));
+
+    // Header actions
+    document.getElementById('libSelect').addEventListener('change', (e) => {
+      const lib = libraries.find(x => x.id === e.target.value);
+      if (lib) activateLibrary(lib);
+    });
+    document.getElementById('openLibMgrBtn').addEventListener('click', openLibModal);
+    document.getElementById('openImportBtn').addEventListener('click', () => openImportModal('file'));
+    document.getElementById('emptyImportBtn').addEventListener('click', () => openImportModal('file'));
+    document.getElementById('openTopicMgrBtn').addEventListener('click', openTopicModal);
+    document.getElementById('editPaperBtn').addEventListener('click', openPaperEditor);
+    document.getElementById('exportLibBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(activeLib, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(activeLib.name || 'citeprism_lib').replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '_')}.json`;
+      a.click(); URL.revokeObjectURL(a.href);
+      toast('已导出 .json 知识库包，发送给他人即可导入共享', 'success');
+    });
+    document.getElementById('openSettingsBtn').addEventListener('click', () => {
+      document.getElementById('setOAKey').value = settings.openalexApiKey || '';
+      document.getElementById('setLLMBase').value = settings.llmBase || '';
+      document.getElementById('setLLMModel').value = settings.llmModel || '';
+      document.getElementById('setLLMKey').value = settings.llmKey || '';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    });
+    document.querySelectorAll('.llm-preset').forEach(b => b.addEventListener('click', () => {
+      const p = b.dataset.preset;
+      if (p === 'deepseek') { document.getElementById('setLLMBase').value = 'https://api.deepseek.com/v1'; document.getElementById('setLLMModel').value = 'deepseek-chat'; }
+      if (p === 'openai') { document.getElementById('setLLMBase').value = 'https://api.openai.com/v1'; document.getElementById('setLLMModel').value = 'gpt-4o-mini'; }
+      if (p === 'gemini') { document.getElementById('setLLMBase').value = 'https://generativelanguage.googleapis.com/v1beta/openai'; document.getElementById('setLLMModel').value = 'gemini-2.5-flash'; }
+      if (p === 'ollama') { document.getElementById('setLLMBase').value = 'http://localhost:11434/v1'; document.getElementById('setLLMModel').value = 'qwen2.5:7b'; }
+    }));
+    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+      settings = {
+        openalexApiKey: document.getElementById('setOAKey').value.trim(),
+        llmBase: document.getElementById('setLLMBase').value.trim(),
+        llmModel: document.getElementById('setLLMModel').value.trim(),
+        llmKey: document.getElementById('setLLMKey').value.trim(),
+      };
+      saveSettings(settings);
+      document.getElementById('settingsModal').classList.add('hidden');
+      toast('设置已保存至本地浏览器', 'success');
+    });
+    document.getElementById('clearSettingsBtn').addEventListener('click', () => {
+      settings = {}; saveSettings(settings);
+      document.getElementById('settingsModal').classList.add('hidden');
+      toast('已清空本地 Key', 'info');
+    });
+
+    // Drop zone & Import logic
+    const dz = document.getElementById('dropZone'), fi = document.getElementById('impFileInput');
+    dz.addEventListener('click', () => fi.click());
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drop-active'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
+    dz.addEventListener('drop', async (e) => {
+      e.preventDefault(); dz.classList.remove('drop-active');
+      const file = e.dataTransfer.files[0]; if (!file) return;
+      pendingImportFilename = file.name; pendingImportText = await file.text();
+      document.getElementById('impPasteArea').value = pendingImportText.slice(0, 6000);
+      if (!document.getElementById('impNewLibName').value) document.getElementById('impNewLibName').value = file.name.replace(/\.[^.]+$/, '');
+      updateImportDetect();
+    });
+    fi.addEventListener('change', async () => {
+      const file = fi.files[0]; if (!file) return;
+      pendingImportFilename = file.name; pendingImportText = await file.text();
+      document.getElementById('impPasteArea').value = pendingImportText.slice(0, 6000);
+      if (!document.getElementById('impNewLibName').value) document.getElementById('impNewLibName').value = file.name.replace(/\.[^.]+$/, '');
+      updateImportDetect();
+    });
+    document.getElementById('impPasteArea').addEventListener('input', () => { pendingImportText = document.getElementById('impPasteArea').value; pendingImportFilename = ''; updateImportDetect(); });
+
+    document.getElementById('runFileImportBtn').addEventListener('click', async () => {
+      const raw = pendingImportText || document.getElementById('impPasteArea').value;
+      const parsed = detectAndParse(raw, pendingImportFilename);
+      if (!parsed.entries.length) { toast('未识别到有效文献条目，请检查格式', 'error'); return; }
+      if (parsed.format === 'json_lib') {
+        const lib = parsed.library;
+        lib.id = 'lib_' + Date.now().toString(36);
+        lib.name = document.getElementById('impNewLibName').value.trim() || lib.name || '导入的共享库';
+        lib.isDemo = false;
+        recomputeLibraryGraph(lib, { preserveScores: true });
+        libraries.push(lib); await CitePrismStore.save(lib); activateLibrary(lib);
+        document.getElementById('importModal').classList.add('hidden');
+        toast(`已导入共享库「${lib.name}」(${lib.papers.length} 篇)`, 'success');
+        return;
+      }
+      const pw = document.getElementById('impProgressWrap'), pt = document.getElementById('impProgressText'), pp = document.getElementById('impProgressPct'), pb = document.getElementById('impProgressBar');
+      pw.classList.remove('hidden');
+      const onP = (txt, frac) => { pt.textContent = txt; const pct = Math.round(frac * 100); pp.textContent = pct + '%'; pb.style.width = pct + '%'; };
+      const btn = document.getElementById('runFileImportBtn'); btn.disabled = true;
+      try {
+        const { papers, enrichedCount, networkFailed } = await enrichRecordsWithOpenAlex(parsed.entries, {
+          enrich: document.getElementById('impEnrichChk').checked,
+          openalexApiKey: settings.openalexApiKey || '',
+        }, onP);
+        onP('构建多话题网络与引用关联...', 0.94);
+        const mode = document.querySelector('input[name="impTarget"]:checked').value;
+        await finalizeImportedPapers(papers, mode, document.getElementById('impNewLibName').value, document.getElementById('impReclusterChk').checked);
+        document.getElementById('importModal').classList.add('hidden');
+        if (networkFailed) toast(`已按本地元数据导入 ${papers.length} 篇（当前无法直连 OpenAlex，未补全外部指标）`, 'info');
+        else toast(`导入成功：${papers.length} 篇，其中 ${enrichedCount} 篇已联网补全 IF / h-index / 引文关系`, 'success');
+      } finally { btn.disabled = false; pw.classList.add('hidden'); }
+    });
+
+    // Live OpenAlex topic search import
+    document.querySelectorAll('.quick-q').forEach(b => b.addEventListener('click', () => { document.getElementById('oaSearchQuery').value = b.dataset.quickq; }));
+    document.getElementById('runOASearchBtn').addEventListener('click', async () => {
+      const q = document.getElementById('oaSearchQuery').value.trim();
+      if (!q) { toast('请输入检索主题词', 'error'); return; }
+      const pw = document.getElementById('oaProgressWrap'), pt = document.getElementById('oaProgressText'), pp = document.getElementById('oaProgressPct'), pb = document.getElementById('oaProgressBar');
+      pw.classList.remove('hidden');
+      const btn = document.getElementById('runOASearchBtn'); btn.disabled = true;
+      try {
+        const papers = await searchOpenAlexTopic(q, { limit: Number(document.getElementById('oaSearchLimit').value), openalexApiKey: settings.openalexApiKey || '' }, (txt, frac) => {
+          pt.textContent = txt; const pct = Math.round(frac * 100); pp.textContent = pct + '%'; pb.style.width = pct + '%';
+        });
+        if (!papers.length) { toast('OpenAlex 未返回结果，换个更通用的英文词试试', 'error'); return; }
+        await finalizeImportedPapers(papers, 'new', document.getElementById('oaNewLibName').value.trim() || q, true);
+        document.getElementById('importModal').classList.add('hidden');
+      } catch (e) {
+        toast('无法连接 OpenAlex（请检查网络/沙箱权限或稍后重试）：' + e.message, 'error');
+      } finally { btn.disabled = false; pw.classList.add('hidden'); }
+    });
+
+    // Manual add single paper
+    document.getElementById('manFetchDOIBtn').addEventListener('click', async () => {
+      const doi = normalizeDOI(document.getElementById('manDOI').value);
+      if (!doi) { toast('请输入合法 DOI', 'error'); return; }
+      try {
+        const { papers, enrichedCount } = await enrichRecordsWithOpenAlex([{ doi, title: doi }], { enrich: true, openalexApiKey: settings.openalexApiKey || '' });
+        if (enrichedCount && papers[0]) {
+          const p = papers[0];
+          document.getElementById('manTitle').value = p.t;
+          document.getElementById('manAuthors').value = p.a.map(x => x.n).join(', ');
+          document.getElementById('manYear').value = p.y;
+          document.getElementById('manJournal').value = p.j;
+          document.getElementById('manCites').value = p.c;
+          document.getElementById('manKeywords').value = p.kw.join(', ');
+          document.getElementById('manAbstract').value = p.ab;
+          toast('已从 OpenAlex 自动填充！点「添加到当前库」即可入库', 'success');
+        } else toast('未找到该 DOI，可手动填写', 'info');
+      } catch (e) { toast('联网拉取失败：' + e.message, 'error'); }
+    });
+    document.getElementById('manAddBtn').addEventListener('click', async () => {
+      const title = document.getElementById('manTitle').value.trim();
+      if (!title) { toast('请填写论文标题', 'error'); return; }
+      const entry = {
+        doi: normalizeDOI(document.getElementById('manDOI').value),
+        title,
+        authors: splitAuthorString(document.getElementById('manAuthors').value.replace(/[,，]/g, ' and ')),
+        year: Number(document.getElementById('manYear').value) || new Date().getFullYear(),
+        journal: document.getElementById('manJournal').value.trim(),
+        cited_by_count: Number(document.getElementById('manCites').value) || 0,
+        keywords: document.getElementById('manKeywords').value.split(/[,，;]+/).map(x => x.trim()).filter(Boolean),
+        abstract: document.getElementById('manAbstract').value.trim(),
+      };
+      const { papers } = await enrichRecordsWithOpenAlex([entry], { enrich: !!entry.doi, openalexApiKey: settings.openalexApiKey || '' });
+      activeLib.papers = [...(activeLib.papers || []), ...papers];
+      recomputeLibraryGraph(activeLib, { recluster: false });
+      await persistActiveLib();
+      document.getElementById('importModal').classList.add('hidden');
+      focusCenterPaper(papers[0].id, state.originTopicId, true);
+      toast('已添加至当前库并刷新网络', 'success');
+    });
+
+    // Topic modal actions
+    document.getElementById('addTopicRowBtn').addEventListener('click', () => {
+      draftTopics.push({ id: slugId('topic'), name_zh: '新话题', short_zh: '新话题', color: PALETTE[draftTopics.length % PALETTE.length], description: '', match_kws: [] });
+      renderTopicMgrList();
+    });
+    document.getElementById('autoReclusterBtn').addEventListener('click', () => {
+      draftTopics = autoDiscoverTopics(activeLib.papers || [], 8);
+      renderTopicMgrList();
+      toast('已根据当前库文献自动重新聚类', 'info');
+    });
+    document.getElementById('saveTopicsBtn').addEventListener('click', async () => {
+      if (!draftTopics.length) { toast('至少保留一个话题', 'error'); return; }
+      activeLib.topics = draftTopics;
+      recomputeLibraryGraph(activeLib, { recluster: false });
+      await persistActiveLib();
+      document.getElementById('topicModal').classList.add('hidden');
+      activateLibrary(activeLib, true);
+      toast('话题与全库关注度网络已更新', 'success');
+    });
+
+    // Create blank library
+    document.getElementById('createBlankLibBtn').addEventListener('click', async () => {
+      const nm = document.getElementById('newBlankLibInput').value.trim() || `新知识库 ${libraries.length}`;
+      const lib = { id: 'lib_' + Date.now().toString(36), name: nm, topics: [], papers: [], topic_edges: [], paper_edges: [], meta: {} };
+      libraries.push(lib); await CitePrismStore.save(lib);
+      document.getElementById('newBlankLibInput').value = '';
+      document.getElementById('libModal').classList.add('hidden');
+      activateLibrary(lib);
+      toast(`已创建空白库「${nm}」，请点击「导入文献/建库」添加内容`, 'success');
+    });
+
+    // Paper editor save/delete
+    document.getElementById('savePaperBtn').addEventListener('click', async () => {
+      const p = paperMap.get(state.selectedPaperId) || paperMap.get(state.centerPaperId); if (!p) return;
+      p.t = document.getElementById('epTitle').value.trim() || p.t;
+      p.y = Number(document.getElementById('epYear').value) || p.y;
+      p.j = document.getElementById('epJournal').value.trim() || p.j;
+      p.c = Number(document.getElementById('epCites').value) || 0;
+      p.jf = Number(document.getElementById('epJIF').value) || 0;
+      p.kw = document.getElementById('epKeywords').value.split(/[,，;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+      p.ab = document.getElementById('epAbstract').value.trim();
+      p.manualTopics = Array.from(document.querySelectorAll('.ep-tchk:checked')).map(x => x.value);
+      recomputeLibraryGraph(activeLib, { recluster: false });
+      await persistActiveLib();
+      rebuildIndexes();
+      document.getElementById('editPaperModal').classList.add('hidden');
+      renderAll(); rebuildNetworkGraph(true);
+      toast('论文修改已保存并重算关注度', 'success');
+    });
+    document.getElementById('deletePaperBtn').addEventListener('click', async () => {
+      const p = paperMap.get(state.selectedPaperId) || paperMap.get(state.centerPaperId); if (!p) return;
+      if (!confirm(`确认从当前库删除《${p.t}》？`)) return;
+      activeLib.papers = (activeLib.papers || []).filter(x => x.id !== p.id);
+      recomputeLibraryGraph(activeLib, { preserveScores: activeLib.isDemo });
+      await persistActiveLib();
+      document.getElementById('editPaperModal').classList.add('hidden');
+      activateLibrary(activeLib, true);
+      toast('已删除论文', 'info');
+    });
+
+    // Core navigation & search events
+    document.querySelectorAll('.view-tab').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.view; renderAll(); if (state.view === 'network') rebuildNetworkGraph(false); }));
+    document.querySelectorAll('.dim-tab').forEach(b => b.addEventListener('click', () => { state.dimTab = b.dataset.dim; renderLeftPanel(); }));
+    document.querySelectorAll('.metric-btn').forEach(b => b.addEventListener('click', () => { state.bubbleMetric = b.dataset.metric; updateMetricButtons(); netSteps = 28; startNetLoop(); }));
+    document.querySelectorAll('.tmetric-btn').forEach(b => b.addEventListener('click', () => { state.topicMapMetric = b.dataset.tmetric; renderAll(); }));
+    document.querySelectorAll('.tlmode-btn').forEach(b => b.addEventListener('click', () => { state.timelineMode = b.dataset.tlmode; renderTimelineView(); }));
+
+    const si = document.getElementById('searchInput');
+    si.addEventListener('input', () => { state.filters.search = si.value; renderHeader(); renderLeftPanel(); });
+    document.getElementById('clearSearchBtn').addEventListener('click', () => { si.value = ''; state.filters.search = ''; renderHeader(); renderLeftPanel(); });
+    document.getElementById('mustReadBtn').addEventListener('click', () => { state.mustReadOnly = !state.mustReadOnly; renderAll(); });
+    document.getElementById('advToggleBtn').addEventListener('click', () => { state.advOpen = !state.advOpen; document.getElementById('advDrawer').classList.toggle('hidden', !state.advOpen); });
+
+    const bind = (id, fn) => document.getElementById(id).addEventListener('input', () => { fn(); renderHeader(); renderLeftPanel(); if (state.view === 'timeline') renderTimelineView(); });
+    bind('boolQuery', () => state.filters.boolQuery = document.getElementById('boolQuery').value);
+    bind('yearMin', () => state.filters.yearMin = Number(document.getElementById('yearMin').value) || 0);
+    bind('yearMax', () => state.filters.yearMax = Number(document.getElementById('yearMax').value) || 2030);
+    bind('minCites', () => state.filters.minCites = Number(document.getElementById('minCites').value) || 0);
+    bind('minJIF', () => state.filters.minJIF = Number(document.getElementById('minJIF').value) || 0);
+    bind('minH', () => state.filters.minH = Number(document.getElementById('minH').value) || 0);
+    document.getElementById('tierFilter').addEventListener('change', (e) => { state.filters.tier = e.target.value; renderAll(); });
+    document.getElementById('typeFilter').addEventListener('change', (e) => { state.filters.type = e.target.value; renderAll(); });
+    document.getElementById('rsFilter').addEventListener('change', (e) => { state.filters.rs = e.target.value; renderAll(); });
+    document.getElementById('oaOnly').addEventListener('change', (e) => { state.filters.oaOnly = e.target.checked; renderAll(); });
+    document.querySelectorAll('.era-btn').forEach(b => b.addEventListener('click', () => {
+      const er = b.dataset.era, m = activeLib.meta;
+      if (er === 'all') { state.filters.yearMin = m.year_min; state.filters.yearMax = m.year_max; }
+      if (er === 'classic') { state.filters.yearMin = 1900; state.filters.yearMax = 1989; }
+      if (er === 'golden') { state.filters.yearMin = 1990; state.filters.yearMax = 2009; }
+      if (er === 'boom') { state.filters.yearMin = 2010; state.filters.yearMax = 2019; }
+      if (er === 'ai') { state.filters.yearMin = 2020; state.filters.yearMax = 2030; }
+      syncAdvInputs(); renderAll();
+    }));
+    document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+      const m = activeLib.meta;
+      state.filters = { search: '', boolQuery: '', yearMin: m.year_min, yearMax: m.year_max, tier: 'all', type: 'all', rs: 'all', minCites: 0, minJIF: 0, minH: 0, oaOnly: false, keyword: '', authorId: '', authorName: '' };
+      state.mustReadOnly = false; si.value = ''; syncAdvInputs(); renderAll();
+    });
+
+    document.getElementById('backHistBtn').addEventListener('click', () => {
+      const prev = state.history.pop(); if (!prev) return;
+      state.centerPaperId = prev.centerId; state.selectedPaperId = prev.centerId; state.selectedViaOriginTopic = prev.originTopicId; state.bViewMode = 'origin';
+      renderAll(); rebuildNetworkGraph(true);
+    });
+    document.getElementById('neighborCap').addEventListener('change', (e) => { state.neighborCap = Number(e.target.value) || 12; rebuildNetworkGraph(true); });
+    document.getElementById('relayoutBtn').addEventListener('click', () => rebuildNetworkGraph(true));
+    document.getElementById('zoomInBtn').addEventListener('click', () => { netCam.zoom = Math.min(2.4, netCam.zoom * 1.18); drawNetwork(); });
+    document.getElementById('zoomOutBtn').addEventListener('click', () => { netCam.zoom = Math.max(0.4, netCam.zoom * 0.85); drawNetwork(); });
+    document.getElementById('zoomFitBtn').addEventListener('click', () => { fitNetworkZoom(); drawNetwork(); });
+
+    setupNetEvents();
+    // Topic canvas events
+    const tcan = document.getElementById('topicCanvas'), ttip = document.getElementById('topicTooltip');
+    const tHit = (e) => { const r = tcan.getBoundingClientRect(); return topicNodes.find(n => Math.hypot(e.clientX - r.left - n.x, e.clientY - r.top - n.y) <= n.r); };
+    tcan.addEventListener('pointermove', (e) => {
+      const h = tHit(e);
+      if (h) { ttip.classList.remove('hidden'); ttip.style.left = Math.min(window.innerWidth - 260, e.clientX + 14) + 'px'; ttip.style.top = Math.min(window.innerHeight - 120, e.clientY + 14) + 'px'; ttip.innerHTML = `<div class="font-semibold" style="color:${h.t.color}">${esc(h.t.name_zh)}</div><div class="tabular-nums">${h.t.paper_count}篇 · 总被引 ${fmtNum(h.t.total_citations || 0)} · IF ${(h.t.avg_journal_if || 0).toFixed(1)}</div>`; }
+      else ttip.classList.add('hidden');
+    });
+    tcan.addEventListener('pointerleave', () => ttip.classList.add('hidden'));
+    tcan.addEventListener('click', (e) => { const h = tHit(e); if (h) setOriginTopic(h.t.id, false); });
+    tcan.addEventListener('dblclick', (e) => { const h = tHit(e); if (h) { setOriginTopic(h.t.id, true); state.view = 'network'; renderAll(); rebuildNetworkGraph(true); } });
+
+    document.getElementById('timelineCanvas').addEventListener('click', (e) => {
+      const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, bar = tlBars.find(b => x >= b.x && x <= b.x + b.width);
+      if (bar) {
+        if (state.filters.yearMin === bar.dec && state.filters.yearMax === bar.dec + 9) { state.filters.yearMin = activeLib.meta.year_min; state.filters.yearMax = activeLib.meta.year_max; }
+        else { state.filters.yearMin = bar.dec; state.filters.yearMax = bar.dec + 9; }
+        syncAdvInputs(); state.dimTab = 'papers'; renderAll();
+      }
+    });
+
+    window.addEventListener('themechange', () => { if (state.view === 'network') drawNetwork(); if (state.view === 'topics') drawTopicMap(); if (state.view === 'timeline') renderTimelineView(); });
+    new ResizeObserver(() => { if (state.view === 'network') drawNetwork(); if (state.view === 'topics') drawTopicMap(); if (state.view === 'timeline') renderTimelineView(); }).observe(document.getElementById('app'));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        ['importModal', 'topicModal', 'libModal', 'editPaperModal', 'settingsModal'].forEach(id => document.getElementById(id).classList.add('hidden'));
+        if (state.advOpen) { state.advOpen = false; document.getElementById('advDrawer').classList.add('hidden'); }
+      }
+    });
+
+    activateLibrary(initial);
+  }
+
+  init();
+  </script>
+</body>
+</html>
